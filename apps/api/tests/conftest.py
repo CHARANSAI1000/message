@@ -50,7 +50,7 @@ def last_code(email: str) -> str:
     message = next(m for m in reversed(OUTBOX) if m["to"] == email)
     return re.search(r"\b(\d{6})\b", message["text"]).group(1)
 
-PASSWORD = "correct horse battery staple"
+PASSWORD = "CorrectHorse1!"
 
 
 @pytest.fixture(scope="session")

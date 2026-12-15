@@ -107,9 +107,9 @@ def test_sessions_listing_revocation_and_password_change():
 
     c3 = make_client()
     c3.post("/api/v1/auth/login", json={"identifier": "grace", "password": PASSWORD})
-    bad = c1.post("/api/v1/auth/password", json={"current_password": "nope", "new_password": "another long passphrase"})
+    bad = c1.post("/api/v1/auth/password", json={"current_password": "nope", "new_password": "AnotherLongPassphrase1!"})
     assert bad.status_code == 403
-    ok = c1.post("/api/v1/auth/password", json={"current_password": PASSWORD, "new_password": "another long passphrase"})
+    ok = c1.post("/api/v1/auth/password", json={"current_password": PASSWORD, "new_password": "AnotherLongPassphrase1!"})
     assert ok.status_code == 204
     assert c1.get("/api/v1/auth/me").status_code == 200  # current device stays signed in
     assert c3.get("/api/v1/auth/me").status_code == 401  # other devices signed out

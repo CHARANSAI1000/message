@@ -87,12 +87,12 @@ def test_password_reset_signs_out_everywhere():
     c = make_client()
     assert c.post("/api/v1/auth/password/forgot", json={"email": "rita@example.com"}).status_code == 202
     r = c.post("/api/v1/auth/password/reset", json={
-        "email": "rita@example.com", "code": last_code("rita@example.com"), "new_password": "a brand new passphrase",
+        "email": "rita@example.com", "code": last_code("rita@example.com"), "new_password": "BrandNewPassphrase1!",
     })
     assert r.status_code == 200
     assert old_device.get("/api/v1/auth/me").status_code == 401
     assert make_client().post("/api/v1/auth/login", json={"identifier": "rita", "password": PASSWORD}).status_code == 401
-    assert make_client().post("/api/v1/auth/login", json={"identifier": "rita", "password": "a brand new passphrase"}).status_code == 200
+    assert make_client().post("/api/v1/auth/login", json={"identifier": "rita", "password": "BrandNewPassphrase1!"}).status_code == 200
 
 
 def test_email_squatter_is_replaced_by_real_owner():
@@ -192,7 +192,7 @@ def test_google_does_not_inherit_unverified_squatter(google):
 def test_google_only_account_password_and_deletion(google):
     c = make_client()
     sign_in(c, "gina")
-    r = c.post("/api/v1/auth/password", json={"current_password": "x", "new_password": "a brand new passphrase"})
+    r = c.post("/api/v1/auth/password", json={"current_password": "x", "new_password": "NewPassword1!"})
     assert r.status_code == 422 and r.json()["code"] == "no_password"
     assert c.request("DELETE", "/api/v1/auth/account", json={"password": "anything"}).status_code == 403
     assert c.post("/api/v1/auth/account/delete-code").status_code == 202
