@@ -8,10 +8,16 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
-backend/static/
+apps/api/static/
 .DS_Store
 coverage/
 
 # Firebase / Google service-account keys are secrets — keep them in host settings only
 *service-account*.json
 *firebase-adminsdk*.json
+
+# Local (non-Docker) PostgreSQL/Redis data and logs
+.local/
+
+# Production server state
+infra/oracle/backups/

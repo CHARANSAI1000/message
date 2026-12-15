@@ -1,0 +1,19 @@
+# HTTPS front door. Caddy gets and renews a free Let's Encrypt certificate for {$DOMAIN} automatically.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	# Compress only public assets (the web app). API answers are never compressed: that rules out
+	# compression side-channel attacks on signed-in data (the app also compresses public weather data).
+	@assets not path /api/* /mcp* /oauth/* /.well-known/*
+	encode @assets zstd gzip
+
+	# The app sets its own strict security headers (CSP, HSTS, frame denial, …).
+	header -Server
+
+	# WebSockets (live messages, calls, Find My Device) are proxied automatically.
+	reverse_proxy app:8000 {
+		header_up X-Forwarded-For {remote_host}
+	}
+}
