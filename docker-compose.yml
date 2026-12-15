@@ -1,4 +1,4 @@
-# Local stack. `make docker` runs everything; `make db` runs only PostgreSQL for local development.
+# Local stack. `make docker` runs everything; `make db` runs PostgreSQL + Redis for local development.
 services:
   db:
     image: postgres:17-alpine
@@ -9,17 +9,40 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:${DB_PORT:-5440}:5432" # localhost only, for the dev backend
+      - "127.0.0.1:${DB_PORT:-5441}:5432" # localhost only, for the dev backend
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U messenger -d messenger"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # Shared state for scale-out: rate limits, real-time fan-out between instances, response cache.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb",
+              "--maxmemory-policy", "volatile-lru", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6390}:6379" # localhost only
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+
   app:
     build: .
     environment:
       DATABASE_URL: postgresql://messenger:${POSTGRES_PASSWORD}@db:5432/messenger
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-15000}
+      LOCATION_ENCRYPTION_KEY: ${LOCATION_ENCRYPTION_KEY:-}
+      IMD_API_AUTHORIZATION_HEADER: ${IMD_API_AUTHORIZATION_HEADER:-}
       ENVIRONMENT: development
       PUBLIC_ORIGIN: http://localhost:${APP_PORT:-8080}
       EXTRA_ALLOWED_ORIGINS: http://127.0.0.1:${APP_PORT:-8080}
@@ -45,8 +68,31 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     read_only: true
     tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+
+  # Our own TURN relay for calls (production server with a public IP). Not started locally unless asked:
+  #   docker compose --profile turn up -d turn
+  # Host networking: TURN needs the real public IP and a wide UDP port range. See docs/turn-server.md.
+  turn:
+    image: coturn/coturn:4.6.3
+    profiles: ["turn"]
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - "-c"
+      - "/etc/coturn/turnserver.conf"
+      - "--static-auth-secret=${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET in .env (make turn-secret)}"
+      - "--realm=${TURN_REALM:?Set TURN_REALM, e.g. turn.example.com}"
+      - "--external-ip=${TURN_PUBLIC_IP:?Set TURN_PUBLIC_IP to the server's public IP}"
+    volumes:
+      - ./turn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ${TURN_CERT_DIR:-./turn/certs}:/etc/coturn/certs:ro
+    read_only: true
+    tmpfs: [/var/lib/coturn, /tmp]
     security_opt: ["no-new-privileges:true"]
 
 volumes:

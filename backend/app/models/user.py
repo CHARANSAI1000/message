@@ -14,6 +14,7 @@ class User(Base):
     __table_args__ = (
         CheckConstraint("username ~ '^[a-z0-9_.-]{3,32}$'", name="username_format"),
         CheckConstraint("email IS NULL OR email = lower(email)", name="email_lowercase"),
+        CheckConstraint("role IN ('user', 'admin')", name="role_valid"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -36,6 +37,15 @@ class User(Base):
     # SHA-256 of the lowercased email, used to match phone contacts without sending raw emails.
     email_hash: Mapped[bytes | None] = mapped_column(LargeBinary, index=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Platform administration
+    role: Mapped[str] = mapped_column(Text, default="user", server_default="user")
+    suspended_at: Mapped[datetime | None]
+    suspend_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Admin two-step sign-in (TOTP). Secret is AES-GCM encrypted with the server key.
+    totp_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    totp_nonce: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    totp_enabled_at: Mapped[datetime | None]
+    totp_last_counter: Mapped[int | None]
 
     @validates("email")
     def _hash_email(self, _key: str, value: str | None) -> str | None:

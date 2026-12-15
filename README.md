@@ -31,7 +31,7 @@ Requirements: Docker Desktop, Python 3.11+, Node 22+. Run `make help` to list ev
 |---|---|
 | Frontend (Vite, hot reload) | http://localhost:5173 |
 | Backend (FastAPI, auto-reload) | http://localhost:8010 (API docs at `/docs`) |
-| PostgreSQL (Docker) | localhost:5440 |
+| PostgreSQL (Docker) | localhost:5441 |
 | Full Docker app | http://localhost:8080 |
 
 ### 1. Local development (hot reload)

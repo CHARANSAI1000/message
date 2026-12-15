@@ -70,6 +70,8 @@ def build_message(token: str, payload: dict) -> dict:
     sender = str(payload.get("from", "Someone"))
     title = f"Incoming {'video' if payload.get('video') else 'voice'} call" if is_call else "ForYou"
     body = f"{sender} is calling you" if is_call else f"New message from {sender}"
+    if payload.get("type") == "device":  # Find My Device security notices (server-written text)
+        title, body = str(payload.get("title", "Find My Device"))[:80], str(payload.get("body", ""))[:200]
     tag = str(payload.get("tag", "foryou"))
     return {
         "token": token,
@@ -118,6 +120,38 @@ def send(user_id: uuid.UUID, payload: dict) -> None:
                     log.warning("FCM send failed (HTTP %s)", exc.code)
             except Exception:
                 log.exception("FCM send failed")
+
+
+def send_data(token: str, data: dict[str, str], *, ttl_seconds: int = 600) -> bool:
+    """Data-only, high-priority message to ONE installed app (Find My Device wake-ups).
+
+    No notification block, so Android hands it to the app's messaging service even when the app is
+    closed, which then locates/rings natively. Returns False if FCM isn't configured or the send failed.
+    """
+    acct = _service_account()
+    if acct is None:
+        return False
+    url = f"https://fcm.googleapis.com/v1/projects/{acct['project_id']}/messages:send"
+    message = {
+        "token": token,
+        "data": {k: str(v) for k, v in data.items()},
+        "android": {"priority": "HIGH", "ttl": f"{ttl_seconds}s"},
+        # iOS: background (silent) push; delivery is best-effort and throttled by iOS.
+        "apns": {"headers": {"apns-priority": "5", "apns-push-type": "background"},
+                 "payload": {"aps": {"content-available": 1}}},
+    }
+    req = urllib.request.Request(
+        url, data=json.dumps({"message": message}).encode(), method="POST",
+        headers={"Authorization": f"Bearer {_access_token()}", "Content-Type": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(req, timeout=10).close()
+        return True
+    except urllib.error.HTTPError as exc:
+        log.warning("FCM data send failed (HTTP %s)", exc.code)
+    except Exception:
+        log.exception("FCM data send failed")
+    return False
 
 
 def register(user_id: uuid.UUID, token: str, platform: str) -> None:

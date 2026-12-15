@@ -1,5 +1,7 @@
 /** Low-level HTTP client: same-origin cookies, CSRF header, consistent errors. */
 
+import { handleRemoteErase } from '../services/localWipe';
+
 export class ApiError extends Error {
   /** `code` is the server's machine-readable reason (e.g. "email_unverified"); `data` is the full body. */
   constructor(public status: number, message: string, public code?: string, public data: Record<string, unknown> = {}) {
@@ -24,6 +26,10 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const body = data as Record<string, unknown>;
+    if (res.status === 401 && body.code === 'device_wiped') {
+      // The owner erased this device remotely: delete local keys and data, then show the erased screen.
+      void handleRemoteErase();
+    }
     throw new ApiError(res.status, errorMessage(data, res.status), typeof body.code === 'string' ? body.code : undefined, body);
   }
   return data as T;

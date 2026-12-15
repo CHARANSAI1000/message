@@ -19,3 +19,5 @@ class AuthSession(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(index=True)
+    # Set when the admin enters an authenticator code on this session (admin console access).
+    admin_verified_at: Mapped[datetime | None]

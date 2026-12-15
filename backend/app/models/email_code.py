@@ -5,7 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
-PURPOSES = ("verify_email", "login", "reset_password", "delete_account")
+PURPOSES = ("verify_email", "login", "reset_password", "delete_account", "device_wipe", "support_case")
 
 
 class EmailCode(Base):

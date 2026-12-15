@@ -1,5 +1,6 @@
 """Accounts: email/password with verification codes, passwordless email codes, Google, and lifecycle."""
 
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -9,11 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import Conflict, Forbidden, InvalidInput, Unauthorized
+from app.core.realtime import hub
 from app.core.security import hash_password, needs_rehash, verify_password
 from app.models import AuthSession, User
 from app.services import otp_service, session_service
 from app.services.google_service import GoogleIdentity
 from app.services.session_service import CurrentUser
+
+log = logging.getLogger(__name__)
 
 
 def _now() -> datetime:
@@ -21,6 +25,8 @@ def _now() -> datetime:
 
 
 def _start(db: Session, user: User, user_agent: str) -> tuple[User, str]:
+    if user.suspended_at is not None:  # every sign-in method ends here
+        raise Forbidden("This account is suspended. Contact support.", code="account_suspended")
     token = session_service.create(db, user.id, user_agent)
     db.commit()
     return user, token
@@ -89,6 +95,9 @@ def request_login_code(db: Session, email: str) -> None:
     user = _by_email(db, email)
     if user is not None:
         otp_service.issue(db, email, "login")
+    elif settings.dev_print_email_codes and not settings.is_production:
+        # The API answers "sent" either way (no account probing); in development, say why nothing came.
+        log.warning("DEV: sign-in code requested for %s, but no account uses that email — no code sent", email)
 
 
 def login_with_code(db: Session, email: str, code: str, user_agent: str) -> tuple[User, str]:
@@ -114,7 +123,10 @@ def reset_password(db: Session, email: str, code: str, new_password: str, user_a
         raise InvalidInput("Password must not contain your username")
     user.password_hash = hash_password(new_password)
     user.email_verified_at = user.email_verified_at or _now()
-    db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))  # sign out everywhere else
+    gone = db.scalars(delete(AuthSession).where(AuthSession.user_id == user.id)  # sign out everywhere else
+                      .returning(AuthSession.id)).all()
+    for sid in gone:
+        hub.disconnect_session(sid)
     return _start(db, user, user_agent)
 
 
@@ -157,6 +169,7 @@ def google_sign_in(db: Session, identity: GoogleIdentity, username: str | None, 
 def logout(db: Session, current: CurrentUser) -> None:
     db.execute(delete(AuthSession).where(AuthSession.id == current.session_id))
     db.commit()
+    hub.disconnect_session(current.session_id)
 
 
 def change_password(db: Session, current: CurrentUser, current_password: str, new_password: str) -> None:

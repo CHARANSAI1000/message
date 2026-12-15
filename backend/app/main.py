@@ -8,13 +8,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Scope
 
+from app.core import redis as redis_conn
 from app.core.config import settings
-from app.core.database import engine, run_migrations
+from app.core.database import engine, run_exclusive, run_migrations
 from app.core.exceptions import register_exception_handlers
-from app.core.middleware import SecurityMiddleware
+from app.core.middleware import LoadShedMiddleware, PublicDataCompression, SecurityMiddleware
 from app.core.realtime import hub
 from app.routers import all_routers
 from app.services.maintenance_service import cleanup_expired
+
+CLEANUP_LOCK_ID = 727_002
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 log = logging.getLogger("app")
@@ -25,16 +28,26 @@ async def _cleanup_loop() -> None:
         return
     while True:
         try:
-            await asyncio.to_thread(cleanup_expired)
+            # Every worker runs this loop; the advisory lock makes one of them do the work.
+            await asyncio.to_thread(run_exclusive, CLEANUP_LOCK_ID, lambda _db: cleanup_expired())
         except Exception:  # never log message contents; only the failure
             log.exception("Cleanup failed")
         await asyncio.sleep(settings.cleanup_interval_seconds)
 
 
+def _ensure_admin() -> None:
+    from app.core.database import SessionLocal
+    from app.modules.admin.service import ensure_admin
+
+    with SessionLocal() as db:
+        ensure_admin(db)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await asyncio.to_thread(run_migrations)
-    hub.bind_loop(asyncio.get_running_loop())
+    await asyncio.to_thread(_ensure_admin)
+    await hub.start()
     task = asyncio.create_task(_cleanup_loop())
     try:
         yield
@@ -42,21 +55,28 @@ async def lifespan(_app: FastAPI):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        await hub.stop()
+        from app.modules.weather import http as weather_http
+        await weather_http.close()
+        await redis_conn.close()
         engine.dispose()
 
 
 app = FastAPI(
-    title="ForYou API",
-    version="0.3.0",
+    title="ForYou Platform API",
+    version="1.0.0",
     lifespan=lifespan,
     docs_url=None if settings.is_production else "/docs",
     redoc_url=None,
     openapi_url=None if settings.is_production else "/openapi.json",
 )
+# Added inner → outer: load shedding is outermost so a rejected request costs almost nothing.
+app.add_middleware(PublicDataCompression)
 app.add_middleware(SecurityMiddleware)
+app.add_middleware(LoadShedMiddleware)
 register_exception_handlers(app)
-for router in all_routers:
-    app.include_router(router)
+for router, dependencies in all_routers:
+    app.include_router(router, dependencies=dependencies)
 
 
 class SPAStaticFiles(StaticFiles):

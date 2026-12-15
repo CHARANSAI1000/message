@@ -1,3 +1,4 @@
+import { ConnectedApps } from '../modules/mcp/ConnectedApps';
 import {
   Bell, Camera, Check, EyeOff, Copy, Fingerprint, KeyRound, LogOut, Mail, Monitor, Pencil, Play, ShieldCheck, Smartphone,
   Trash2, TriangleAlert, X,
@@ -213,6 +214,8 @@ export function SettingsPage({ vault, me, onMeChange, onSignedOut }: Props) {
             <p className="hint">Your private key was created on this device, can't be exported (even by ForYou), and never reaches our server. Clearing this site's data deletes it.</p>
           </div>
         </section>
+
+        <ConnectedApps />
 
         <section className="card">
           <div className="card-header">

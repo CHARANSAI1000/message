@@ -15,3 +15,6 @@ coverage/
 # Firebase / Google service-account keys are secrets — keep them in host settings only
 *service-account*.json
 *firebase-adminsdk*.json
+
+# Local (non-Docker) PostgreSQL/Redis data and logs
+.local/

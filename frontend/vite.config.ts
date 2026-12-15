@@ -9,6 +9,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Dev only: allow phone testing through an ngrok HTTPS tunnel (phones need HTTPS for
+    // encryption keys, location and notifications). Only ngrok's domains, not every host.
+    allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app'],
     // Proxying keeps the browser on one origin, exactly like production.
     proxy: { '/api': { target: API_URL, ws: true }, '/healthz': API_URL },
   },

@@ -69,6 +69,11 @@ def _deliver(user_id: uuid.UUID, payload: dict, ttl: int, urgency: str) -> None:
                 log.exception("Push delivery failed")
 
 
+def submit(fn, *args) -> None:
+    """Run blocking notification work off the request thread."""
+    _pool.submit(fn, *args)
+
+
 def notify(user_id: uuid.UUID, payload: dict, *, ttl: int = 3600, urgency: str = "normal") -> None:
     """Browser push (Web Push) and installed-app push (FCM), whichever are configured."""
     if settings.push_enabled:

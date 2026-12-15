@@ -11,6 +11,15 @@ export const isNative = () => Capacitor.isNativePlatform();
 export const platform = () => Capacitor.getPlatform() as 'android' | 'ios' | 'web';
 
 let pushStarted = false;
+let fcmToken: string | null = null;
+const tokenListeners = new Set<(token: string) => void>();
+
+/** This installed app's Firebase token (Find My Device uses it to wake the app when it's closed). */
+export const nativePushToken = () => fcmToken;
+export function onNativePushToken(listener: (token: string) => void): () => void {
+  tokenListeners.add(listener);
+  return () => { tokenListeners.delete(listener); };
+}
 
 export async function registerNativePush(): Promise<void> {
   if (!isNative() || pushStarted) return;
@@ -30,6 +39,8 @@ export async function registerNativePush(): Promise<void> {
   if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await PushNotifications.requestPermissions();
   if (perm.receive !== 'granted') return;
   await PushNotifications.addListener('registration', (t) => {
+    fcmToken = t.value;
+    tokenListeners.forEach((l) => l(t.value));
     void pushApi.registerDevice(t.value, platform() === 'ios' ? 'ios' : 'android').catch(() => undefined);
   });
   await PushNotifications.register();

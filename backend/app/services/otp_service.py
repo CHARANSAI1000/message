@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from html import escape
@@ -14,11 +15,15 @@ from app.core.exceptions import InvalidInput
 from app.models import EmailCode
 from app.services import email_service
 
+log = logging.getLogger(__name__)
+
 SUBJECTS = {
     "verify_email": ("Verify your email", "Use this code to confirm your email address and finish creating your ForYou account."),
     "login": ("Your sign-in code", "Use this code to sign in to ForYou."),
     "reset_password": ("Reset your password", "Use this code to choose a new ForYou password."),
     "delete_account": ("Confirm account deletion", "Use this code to permanently delete your ForYou account."),
+    "device_wipe": ("Confirm erasing a device", "Use this code to erase ForYou from one of your devices. If you didn't ask for this, change your password now."),
+    "support_case": ("Confirm your lost-phone support case", "Enter this code on the ForYou support page to confirm that you opened a lost-phone support case. Not you? Don't share this code with anyone, and cancel the case with the link in our email \"A lost-phone support case was opened for your account\"."),
 }
 
 
@@ -36,6 +41,8 @@ def issue(db: Session, email: str, purpose: str) -> None:
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.otp_ttl_minutes),
     ))
     db.commit()
+    if settings.dev_print_email_codes and not settings.is_production:
+        log.warning("DEV CODE for %s (%s): %s — valid %s min", email, purpose, code, settings.otp_ttl_minutes)
 
     subject, intro = SUBJECTS[purpose]
     minutes = settings.otp_ttl_minutes

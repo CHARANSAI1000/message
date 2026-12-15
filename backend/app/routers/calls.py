@@ -7,9 +7,7 @@ clients with the same keys as messages, so the server cannot read or tamper with
 import asyncio
 import json
 import logging
-import time
 import uuid
-from collections import defaultdict
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -18,6 +16,7 @@ from app.core.database import SessionLocal
 from app.core.exceptions import TooManyRequests
 from app.core.rate_limit import limiter
 from app.core.realtime import hub
+from app.modules.admin import features
 from app.routers.deps import AuthUser
 from app.services import call_service, contact_service, presence_service, push_service, session_service
 
@@ -26,14 +25,12 @@ router = APIRouter(tags=["calls"])
 
 MAX_SIGNAL_BYTES = 64 * 1024
 RING_SECONDS = 45
-# Call offers waiting for a callee who is offline (e.g. woken by a push notification).
-_pending: dict[uuid.UUID, list[tuple[float, uuid.UUID, dict]]] = defaultdict(list)
 
 
-@router.get("/api/v1/calls/ice-servers")
+@router.get("/api/v1/calls/ice-servers", dependencies=[features.require("messenger")])
 def ice_servers(user: AuthUser) -> dict:
     limiter.hit(f"ice:{user.id}", limit=60, window_seconds=600)
-    return {"ice_servers": call_service.ice_servers()}
+    return {"ice_servers": call_service.ice_servers(user.id)}
 
 
 def _resolve(token: str | None):
@@ -50,7 +47,7 @@ def _blocked(recipient: uuid.UUID, sender: uuid.UUID) -> bool:
 
 def _presence(viewer: uuid.UUID, target: uuid.UUID) -> dict:
     with SessionLocal() as db:
-        return presence_service.payload(db, viewer, target, hub.is_online(target))
+        return presence_service.payload(db, viewer, target, hub.is_online_anywhere(target))
 
 
 def _touch_last_seen(user_id: uuid.UUID) -> None:
@@ -58,8 +55,8 @@ def _touch_last_seen(user_id: uuid.UUID) -> None:
         presence_service.touch_last_seen(db, user_id)
 
 
-async def _broadcast_presence(target: uuid.UUID) -> None:
-    """Tell everyone watching `target` (in an open chat) that they came online / went offline."""
+async def _broadcast_local_presence(target: uuid.UUID) -> None:
+    """Tell everyone on this instance watching `target` (in an open chat) that they came online / went offline."""
     for ws, watcher in hub.watchers_of(target):
         try:
             await ws.send_json(await asyncio.to_thread(_presence, watcher, target))
@@ -67,19 +64,21 @@ async def _broadcast_presence(target: uuid.UUID) -> None:
             pass
 
 
+async def _broadcast_presence(target: uuid.UUID) -> None:
+    await _broadcast_local_presence(target)
+    await hub.presence_changed(target)  # watchers connected to other instances
+
+
+hub.on_remote_presence = _broadcast_local_presence
+
+
 _background: set[asyncio.Task] = set()
 
 
 async def _went_offline(user_id: uuid.UUID) -> None:
     await asyncio.to_thread(_touch_last_seen, user_id)
-    if not hub.is_online(user_id):  # they may have reconnected meanwhile
+    if not await asyncio.to_thread(hub.is_online_anywhere, user_id):  # they may have reconnected meanwhile
         await _broadcast_presence(user_id)
-
-
-def _take_pending(user_id: uuid.UUID) -> list[dict]:
-    now = time.monotonic()
-    events = [e for t, _, e in _pending.pop(user_id, []) if now - t < RING_SECONDS]
-    return events
 
 
 @router.websocket("/api/v1/ws")
@@ -94,10 +93,10 @@ async def realtime(ws: WebSocket) -> None:
         return
 
     await ws.accept()
-    if hub.add(user.id, ws):
+    if hub.add(user.id, ws, user.session_id):
         await _broadcast_presence(user.id)
     try:
-        for event in _take_pending(user.id):  # ring for calls that started while we were offline
+        for event in await hub.take_pending(user.id):  # ring for calls that started while we were offline
             await ws.send_json(event)
         while True:
             raw = await ws.receive_text()
@@ -126,6 +125,9 @@ async def _handle(ws: WebSocket, user, msg: dict) -> None:
     if kind == "ping":
         await ws.send_json({"type": "pong"})
         return
+    if kind in ("typing", "presence_watch", "presence_unwatch", "signal") and not await asyncio.to_thread(
+            features.is_enabled, "messenger"):
+        return  # messenger switched off by the admin
     if kind in ("typing", "presence_watch", "presence_unwatch"):
         await _handle_status(ws, user, kind, msg)
         return
@@ -148,15 +150,13 @@ async def _handle(ws: WebSocket, user, msg: dict) -> None:
 
     if hint == "offer":
         if delivered == 0:
-            _pending[to].append((time.monotonic(), user.id, event))
+            await hub.add_pending(to, user.id, event)
         push_service.notify(to, {"type": "call", "from": user.username, "video": bool(msg.get("video")),
                                  "tag": f"call-{user.id}"}, ttl=RING_SECONDS, urgency="high")
         if delivered == 0 and not settings.push_enabled:
             await ws.send_json({"type": "signal_failed", "to": str(to), "reason": "offline"})
     elif hint == "end":
-        _pending[to] = [p for p in _pending.get(to, []) if p[1] != user.id]
-        if not _pending[to]:
-            _pending.pop(to, None)
+        await hub.drop_pending(to, user.id)
 
 
 async def _handle_status(ws: WebSocket, user, kind: str, msg: dict) -> None:

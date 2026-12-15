@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.realtime import hub
 from app.core.security import hash_token, new_session_token
 from app.models import AuthSession, User
 
@@ -19,6 +20,12 @@ class CurrentUser:
     id: uuid.UUID
     username: str
     session_id: uuid.UUID
+    role: str = "user"
+    admin_verified_at: datetime | None = None
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
 
 
 def create(db: Session, user_id: uuid.UUID, user_agent: str) -> str:
@@ -35,13 +42,14 @@ def create(db: Session, user_id: uuid.UUID, user_agent: str) -> str:
 
 def resolve(db: Session, token: str) -> CurrentUser | None:
     row = db.execute(
-        select(AuthSession, User.username)
+        select(AuthSession, User.username, User.role)
         .join(User, User.id == AuthSession.user_id)
-        .where(AuthSession.token_hash == hash_token(token), AuthSession.expires_at > datetime.now(timezone.utc))
+        .where(AuthSession.token_hash == hash_token(token), AuthSession.expires_at > datetime.now(timezone.utc),
+               User.suspended_at.is_(None))  # a suspended account's sessions stop working at once
     ).first()
     if row is None:
         return None
-    session, username = row
+    session, username, role = row
     now = datetime.now(timezone.utc)
     if now - session.last_seen_at > TOUCH_INTERVAL:
         # Sliding idle timeout, capped by the absolute lifetime.
@@ -49,7 +57,8 @@ def resolve(db: Session, token: str) -> CurrentUser | None:
         session.expires_at = min(now + timedelta(days=settings.session_idle_days),
                                  session.created_at + timedelta(days=settings.session_absolute_days))
         db.commit()
-    return CurrentUser(id=session.user_id, username=username, session_id=session.id)
+    return CurrentUser(id=session.user_id, username=username, session_id=session.id, role=role,
+                       admin_verified_at=session.admin_verified_at)
 
 
 def list_active(db: Session, user_id: uuid.UUID) -> list[AuthSession]:
@@ -61,13 +70,19 @@ def list_active(db: Session, user_id: uuid.UUID) -> list[AuthSession]:
 
 
 def revoke(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
-    db.execute(delete(AuthSession).where(AuthSession.id == session_id, AuthSession.user_id == user_id))
+    gone = db.scalars(delete(AuthSession).where(AuthSession.id == session_id, AuthSession.user_id == user_id)
+                      .returning(AuthSession.id)).all()
     db.commit()
+    for sid in gone:
+        hub.disconnect_session(sid)  # its open WebSockets stop receiving immediately
 
 
 def revoke_others(db: Session, user_id: uuid.UUID, keep_session_id: uuid.UUID) -> None:
     """Delete every other session of the user (no commit; caller owns the transaction)."""
-    db.execute(delete(AuthSession).where(AuthSession.user_id == user_id, AuthSession.id != keep_session_id))
+    gone = db.scalars(delete(AuthSession).where(AuthSession.user_id == user_id, AuthSession.id != keep_session_id)
+                      .returning(AuthSession.id)).all()
+    for sid in gone:
+        hub.disconnect_session(sid)
 
 
 def delete_expired(db: Session) -> int:

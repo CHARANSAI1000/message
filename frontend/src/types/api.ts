@@ -12,6 +12,7 @@ export type Me = {
   read_receipts: boolean;
   discoverable: boolean;
   key_id: number | null;
+  role?: 'user' | 'admin';
 };
 export type AuthConfig = { google: boolean; email_codes: boolean; push_public_key: string | null };
 export type PendingVerification = { status: 'verification_required'; email: string };

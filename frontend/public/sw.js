@@ -11,9 +11,12 @@ self.addEventListener('push', (event) => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (windows.some((w) => w.visibilityState === 'visible')) return; // the open app rings by itself
     const isCall = data.type === 'call';
+    const isDevice = data.type === 'device'; // Find My Device security notice (text written by the server)
     const from = typeof data.from === 'string' ? data.from : 'Someone';
-    await self.registration.showNotification(isCall ? `Incoming ${data.video ? 'video' : 'voice'} call` : 'ForYou', {
-      body: isCall ? `${from} is calling you` : `New message from ${from}`,
+    const title = isDevice ? String(data.title || 'Find My Device').slice(0, 80)
+      : isCall ? `Incoming ${data.video ? 'video' : 'voice'} call` : 'ForYou';
+    await self.registration.showNotification(title, {
+      body: isDevice ? String(data.body || '').slice(0, 200) : isCall ? `${from} is calling you` : `New message from ${from}`,
       tag: typeof data.tag === 'string' ? data.tag : 'foryou',
       renotify: true,
       requireInteraction: isCall,

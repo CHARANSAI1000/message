@@ -1,0 +1,446 @@
+/* ==========================================================================
+   Weather & solar module. Every rule is scoped under `.wx` (the module root).
+   Surfaces/text follow the platform tokens (light + dark); the amber accent
+   and the map palette keep the original RenewableIQ look.
+   ========================================================================== */
+
+.wx {
+  --wx-accent: #e8a943;
+  --wx-accent-ink: #17202c;
+  --wx-accent-text: #a8650a;
+  --wx-link: #1d6fb8;
+  --wx-bg: var(--bg);
+  --wx-panel: var(--surface);
+  --wx-inset: var(--surface-2);
+  --wx-hover: var(--surface-3);
+  --wx-border: var(--border);
+  --wx-border-strong: var(--border-strong);
+  --wx-text: var(--text);
+  --wx-text-2: var(--text-2);
+  --wx-text-3: var(--text-3);
+  --wx-grid: var(--border);
+  --wx-caution-bg: var(--warning-soft);
+  --wx-caution-text: var(--warning);
+  --wx-danger-bg: var(--danger-soft);
+  --wx-danger-text: var(--danger);
+  --wx-ok-bg: var(--success-soft);
+  --wx-ok-text: var(--success);
+
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--wx-bg);
+  color: var(--wx-text);
+  font-family: var(--font, system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+}
+@media (prefers-color-scheme: dark) {
+  .wx { --wx-accent-text: #f5b54e; --wx-link: #83b8e5; }
+}
+.wx *, .wx *::before, .wx *::after { box-sizing: border-box; }
+.wx a { color: var(--wx-link); }
+.wx button { font: inherit; }
+.wx h1, .wx h2, .wx p { margin: 0; }
+
+/* ---------- module header + section switcher ---------- */
+.wx .wx-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 24px; border-bottom: 1px solid var(--wx-border); background: var(--wx-panel);
+}
+.wx .wx-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wx .brand-mark { flex: none; width: 34px; height: 34px; background: var(--wx-accent); color: var(--wx-accent-ink); border-radius: 10px; display: grid; place-items: center; }
+.wx .wx-brand-text strong { display: block; font-weight: 800; font-size: 15px; letter-spacing: -0.01em; }
+.wx .wx-brand-text small { display: block; font-size: 9px; letter-spacing: 1.6px; color: var(--wx-text-3); }
+.wx .wx-header-actions { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wx .location-picker { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--wx-text-2); }
+.wx .location-picker svg { flex: none; }
+.wx .location-picker select {
+  min-width: 0; width: 100%; max-width: 240px; background: var(--wx-inset); border: 1px solid var(--wx-border-strong);
+  border-radius: 8px; color: var(--wx-text); padding: 7px 8px; font-size: 13px;
+}
+
+.wx .wx-tabs {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  padding: 8px 24px; background: var(--wx-panel); border-bottom: 1px solid var(--wx-border);
+}
+.wx .wx-tabs::-webkit-scrollbar { display: none; }
+.wx .wx-tab {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--wx-text-2); font-size: 13px; font-weight: 550; white-space: nowrap; cursor: pointer;
+}
+.wx .wx-tab:hover { background: var(--wx-inset); color: var(--wx-text); }
+.wx .wx-tab.active { background: color-mix(in srgb, var(--wx-accent) 18%, transparent); color: var(--wx-accent-text); }
+
+.wx .wx-banner { margin: 16px 24px 0; justify-content: space-between; flex-wrap: wrap; }
+.wx .wx-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 80px 16px; color: var(--wx-text-3); }
+
+/* ---------- notifications menu ---------- */
+.wx .header-notification-wrap { position: relative; flex: none; }
+.wx .header-notification-button {
+  position: relative; display: grid; place-items: center; width: 36px; height: 36px;
+  border: 1px solid var(--wx-border-strong); border-radius: 9px; background: var(--wx-inset); color: var(--wx-text); cursor: pointer;
+}
+.wx .header-notification-button.selected { border-color: var(--wx-accent); }
+.wx .header-notification-badge {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: #ef4a3a; color: #fff; font-size: 10px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.wx .header-notification-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(340px, calc(100vw - 32px));
+  background: var(--wx-panel); border: 1px solid var(--wx-border-strong); border-radius: 12px; box-shadow: var(--shadow-lg, 0 12px 30px #0006); padding: 8px;
+}
+.wx .header-notification-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 10px; font-size: 13px; }
+.wx .header-notification-title small { color: var(--wx-text-3); font-size: 11px; }
+.wx .header-notification-item { display: flex; gap: 10px; padding: 10px 8px; border-top: 1px solid var(--wx-border); }
+.wx .header-notification-item i { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: #ff755e; }
+.wx .header-notification-item div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wx .header-notification-item strong { font-size: 12px; }
+.wx .header-notification-item small, .wx .header-notification-item time { font-size: 11px; color: var(--wx-text-3); }
+.wx .header-notification-empty { padding: 12px 8px; font-size: 12px; color: var(--wx-text-3); border-top: 1px solid var(--wx-border); }
+.wx .header-notification-link {
+  width: 100%; margin-top: 6px; padding: 9px; border: 0; border-radius: 8px;
+  background: var(--wx-accent); color: var(--wx-accent-ink); font-weight: 700; font-size: 12px; cursor: pointer;
+}
+
+/* ---------- page layout ---------- */
+.wx .content { max-width: 1500px; margin: 0 auto; padding: 28px 24px 8px; }
+.wx .page-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+.wx .eyebrow { font-size: 10px; letter-spacing: 1.8px; color: var(--wx-accent-text); font-weight: 700; margin: 0 0 6px; }
+.wx .page-title h1 { font-size: 25px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 4px; }
+.wx .muted { color: var(--wx-text-3); font-size: 13px; margin: 0; }
+.wx .page-foot { color: var(--wx-text-3); font-size: 11px; padding: 4px 2px 16px; }
+
+.wx .refresh, .wx .controls button {
+  border: 1px solid var(--wx-border-strong); background: var(--wx-inset); color: var(--wx-text);
+  border-radius: 8px; padding: 9px 14px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.wx .refresh:hover:not(:disabled) { background: var(--wx-hover); }
+.wx .refresh:disabled, .wx .controls button:disabled { opacity: .6; cursor: default; }
+.wx .controls {
+  display: flex; align-items: end; gap: 12px; padding: 14px; background: var(--wx-panel);
+  border: 1px solid var(--wx-border); border-radius: 11px; margin-bottom: 18px;
+}
+.wx .controls label { display: flex; flex-direction: column; gap: 6px; color: var(--wx-text-2); font-size: 11px; flex: 1; min-width: 0; }
+.wx .controls input, .wx .config-form input, .wx .report-controls select, .wx .imd-feed-controls select, .wx .imd-feed-controls input {
+  background: var(--wx-inset); border: 1px solid var(--wx-border-strong); color: var(--wx-text); border-radius: 7px; padding: 9px; min-width: 0; width: 100%; font-size: 13px;
+}
+.wx .controls button { background: var(--wx-accent); color: var(--wx-accent-ink); border: 0; height: 37px; }
+
+.wx .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.wx .metric-grid-tight { margin-top: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wx .metric, .wx .panel { background: var(--wx-panel); border: 1px solid var(--wx-border); border-radius: 12px; }
+.wx .metric { padding: 16px; min-width: 0; }
+.wx .panel .metric { background: var(--wx-inset); }
+.wx .metric-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--wx-text-2); font-size: 12px; }
+.wx .metric-icon, .wx .metric-top svg { color: var(--wx-accent); flex: none; }
+.wx .metric-icon svg { width: 20px; height: 20px; }
+.wx .metric strong { display: block; font-size: 23px; font-weight: 800; letter-spacing: -0.02em; margin: 12px 0 4px; overflow-wrap: anywhere; }
+.wx .metric small { color: var(--wx-text-3); font-size: 11px; }
+
+.wx .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 15px; margin-bottom: 15px; }
+.wx .panel { padding: 18px; min-width: 0; margin-bottom: 15px; }
+.wx .two-col .panel { margin-bottom: 0; }
+.wx .panel-heading h2 { font-size: 15px; font-weight: 700; margin: 0 0 4px; }
+.wx .panel-heading p { font-size: 12px; color: var(--wx-text-3); margin: 0; }
+.wx .chart { height: 235px; margin-top: 16px; min-width: 0; }
+.wx .recharts-text { fill: var(--wx-text-3); font-size: 11px; }
+.wx .recharts-cartesian-grid line { stroke: var(--wx-grid); }
+.wx .recharts-cartesian-axis-line, .wx .recharts-cartesian-axis-tick-line { stroke: var(--wx-border-strong); }
+.wx .recharts-legend-item-text { color: var(--wx-text-2) !important; }
+
+.wx .iot-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 17px; margin-top: 20px; }
+.wx .iot-stat { display: flex; flex-direction: column; gap: 7px; color: var(--wx-text-2); font-size: 11px; min-width: 0; }
+.wx .iot-stat svg { color: var(--wx-accent); width: 18px; }
+.wx .iot-stat strong { font-size: 19px; font-weight: 700; color: var(--wx-text); }
+.wx .progress { height: 5px; background: var(--wx-hover); border-radius: 10px; overflow: hidden; }
+.wx .progress i { display: block; height: 100%; background: #3fb184; }
+
+.wx .notice { font-size: 11px; line-height: 1.6; color: var(--wx-text-2); background: var(--wx-inset); border-radius: 7px; padding: 10px; margin: 16px 0 0; }
+.wx .notice-top { margin: 0 0 15px; }
+.wx .alert-state { display: flex; gap: 12px; padding: 14px; margin-top: 18px; border-radius: 9px; background: var(--wx-inset); }
+.wx .alert-state svg { flex-shrink: 0; }
+.wx .alert-state strong { font-size: 13px; }
+.wx .alert-state p { font-size: 12px; line-height: 1.6; margin: 6px 0 0; }
+.wx .alert-state.caution, .wx .caution { background: var(--wx-caution-bg); color: var(--wx-caution-text); }
+.wx .alert-state.danger { background: var(--wx-danger-bg); color: var(--wx-danger-text); }
+.wx .alert-state.ok { background: var(--wx-ok-bg); color: var(--wx-ok-text); }
+.wx .error {
+  display: flex; gap: 9px; align-items: center; padding: 12px; background: var(--wx-danger-bg); color: var(--wx-danger-text);
+  border-radius: 8px; margin-bottom: 15px; font-size: 13px;
+}
+.wx .error svg { flex: none; }
+.wx .spin { animation: wx-spin 1s linear infinite; }
+@keyframes wx-spin { to { transform: rotate(360deg); } }
+
+/* ---------- tables + forms ---------- */
+.wx .table-wrap { overflow: auto; margin-top: 14px; -webkit-overflow-scrolling: touch; }
+.wx table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 580px; }
+.wx th, .wx td { text-align: left; padding: 10px; border-bottom: 1px solid var(--wx-border); white-space: nowrap; }
+.wx th { color: var(--wx-text-2); font-weight: 600; }
+.wx td { color: var(--wx-text); }
+.wx tr.selected-row td { background: color-mix(in srgb, var(--wx-accent) 8%, transparent); }
+.wx .empty-note { padding: 14px; }
+
+.wx .config-form { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.wx .config-form label, .wx .report-controls label { display: flex; flex-direction: column; gap: 7px; min-width: 150px; flex: 1; color: var(--wx-text-2); font-size: 11px; }
+.wx .config-form .check-label { flex-direction: row; align-items: center; flex: 0 1 auto; min-width: 0; font-size: 12px; }
+.wx .config-form .check-label input { width: auto; accent-color: var(--wx-accent); }
+.wx .primary, .wx .row-actions button {
+  border: 0; border-radius: 7px; background: var(--wx-accent); color: var(--wx-accent-ink); padding: 10px 13px;
+  display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12px; cursor: pointer;
+}
+.wx .primary:disabled, .wx .row-actions button:disabled { opacity: .55; cursor: default; }
+.wx .current-location-button { margin-top: 14px; }
+.wx .location-success { margin-top: 10px; font-size: 12px; color: var(--wx-ok-text); }
+.wx .row-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.wx .row-actions button { padding: 7px 9px; font-size: 11px; }
+.wx .row-actions .danger-button { background: var(--wx-danger-bg); color: var(--wx-danger-text); }
+.wx .settings-actions { margin-top: 12px; }
+.wx .report-controls { display: flex; align-items: end; gap: 12px; margin: 0 0 16px; }
+.wx .report-controls label { max-width: 260px; }
+.wx .report-controls .refresh { margin-left: auto; }
+.wx .location-form { align-items: flex-start; }
+.wx .location-form .location-search-field { position: relative; min-width: 240px; }
+.wx .location-search-field small { color: var(--wx-text-3); }
+.wx .geocode-results {
+  position: absolute; z-index: 20; left: 0; right: 0; top: 100%; max-height: 250px; overflow: auto;
+  background: var(--wx-panel); border: 1px solid var(--wx-border-strong); border-radius: 8px; box-shadow: var(--shadow-md, 0 12px 30px #0006);
+}
+.wx .geocode-results button {
+  display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px;
+  background: transparent; color: var(--wx-text); border: 0; border-bottom: 1px solid var(--wx-border); text-align: left; cursor: pointer;
+}
+.wx .geocode-results button:hover { background: var(--wx-inset); }
+.wx .geocode-results span, .wx .geocode-results small { font-size: 11px; color: var(--wx-text-3); }
+
+/* ---------- hazards ---------- */
+.wx .hazard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 15px; }
+.wx .hazard-feed { background: var(--wx-panel); border: 1px solid var(--wx-border); border-radius: 11px; padding: 15px; min-width: 0; }
+.wx .hazard-feed > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wx .hazard-feed strong { font-size: 13px; font-weight: 700; }
+.wx .hazard-feed p { color: var(--wx-text-2); font-size: 12px; line-height: 1.55; margin: 11px 0; }
+.wx .hazard-feed small { color: var(--wx-text-3); font-size: 11px; }
+.wx .feed-badge { border-radius: 999px; padding: 4px 8px; font-size: 10px; white-space: nowrap; background: var(--wx-caution-bg); color: var(--wx-caution-text); }
+.wx .feed-badge.available { background: var(--wx-ok-bg); color: var(--wx-ok-text); }
+.wx .feed-badge.unavailable { background: var(--wx-danger-bg); color: var(--wx-danger-text); }
+
+/* ---------- IMD ---------- */
+.wx .imd-radar-card { display: flex; gap: 16px; align-items: flex-start; margin-top: 16px; padding: 16px; border: 1px solid var(--wx-border); border-radius: 10px; background: var(--wx-inset); }
+.wx .imd-radar-card > svg { flex: none; color: var(--wx-link); }
+.wx .imd-radar-card strong { font-size: 13px; }
+.wx .imd-radar-card p { font-size: 12px; color: var(--wx-text-2); margin: 6px 0 12px; line-height: 1.55; }
+.wx .imd-feed-controls { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.wx .imd-feed-controls label { display: flex; flex: 1; min-width: 190px; flex-direction: column; gap: 7px; color: var(--wx-text-2); font-size: 11px; }
+.wx .imd-feed-controls label span { display: inline; color: var(--wx-text-3); font-size: 10px; }
+.wx .imd-feed-controls button { white-space: nowrap; }
+.wx .imd-response { margin-top: 16px; border: 1px solid var(--wx-border); border-radius: 9px; overflow: hidden; }
+.wx .imd-response-head { display: flex; justify-content: space-between; padding: 11px 13px; background: var(--wx-inset); color: var(--wx-text-2); font-size: 11px; }
+.wx .imd-response pre {
+  max-height: 420px; overflow: auto; padding: 14px; margin: 0; color: var(--wx-text); background: var(--wx-bg);
+  font: 11px/1.6 var(--mono, ui-monospace, Menlo, monospace); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.wx .imd-products { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 9px; margin-top: 16px; }
+.wx .imd-product {
+  display: flex; flex-direction: column; align-items: start; gap: 6px; padding: 12px; min-width: 0;
+  border: 1px solid var(--wx-border); border-radius: 8px; background: var(--wx-inset); text-align: left; color: var(--wx-text); cursor: pointer;
+}
+.wx .imd-product.selected { border-color: var(--wx-accent); background: color-mix(in srgb, var(--wx-accent) 10%, var(--wx-panel)); }
+.wx .imd-product span, .wx .imd-product small { color: var(--wx-text-3); font-size: 10px; overflow-wrap: anywhere; }
+.wx .imd-product strong { font-size: 12px; }
+.wx .imd-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.wx .imd-links a {
+  display: flex; align-items: center; gap: 7px; padding: 10px 12px; border: 1px solid var(--wx-border-strong);
+  border-radius: 8px; color: var(--wx-text); text-decoration: none; font-size: 12px;
+}
+.wx .imd-links a:hover { border-color: var(--wx-accent); color: var(--wx-accent-text); }
+.wx .viewer-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 13px; border: 0; border-radius: 8px;
+  background: var(--wx-accent); color: var(--wx-accent-ink); font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.wx .viewer-link:hover { filter: brightness(1.06); }
+.wx .viewer-link:disabled { opacity: .8; cursor: default; filter: none; }
+
+/* ---------- cyclone tracker ---------- */
+.wx .cyclone-feed-status { align-items: center; margin: 0 0 14px; }
+.wx .cyclone-feed-status > div { min-width: 0; flex: 1; }
+.wx .cyclone-updated { font-size: 11px; white-space: nowrap; opacity: .85; }
+.wx .cyclone-summary-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 15px; }
+.wx .cyclone-summary-card { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; background: var(--wx-panel); border: 1px solid var(--wx-border); border-radius: 10px; min-width: 0; }
+.wx .cyclone-summary-card > span { font-size: 9px; letter-spacing: 1.1px; color: var(--wx-text-3); font-weight: 700; }
+.wx .cyclone-summary-card strong { font-size: 16px; font-weight: 700; }
+.wx .cyclone-summary-card b { font-size: 13px; color: #d9503f; }
+.wx .cyclone-summary-card small { font-size: 11px; line-height: 1.5; color: var(--wx-text-3); }
+.wx .cyclone-summary-card .cyclone-empty-value { color: var(--wx-caution-text); }
+.wx .cyclone-summary-card .cyclone-impact-warning { color: var(--wx-danger-text); }
+.wx .cyclone-watch-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 12px; }
+.wx .cyclone-watch-heading > div { display: flex; flex-direction: column; gap: 5px; }
+.wx .cyclone-watch-heading strong { font-size: 13px; }
+.wx .cyclone-watch-heading small, .wx .cyclone-notification-controls small { font-size: 11px; color: var(--wx-text-3); line-height: 1.5; }
+.wx .cyclone-next-name {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 14px; margin: 0 0 14px; padding: 13px 15px;
+  border: 1px solid var(--wx-border-strong); border-radius: 8px; background: var(--wx-inset);
+}
+.wx .cyclone-next-name span { font-size: 9px; letter-spacing: 1px; color: var(--wx-text-3); font-weight: 700; }
+.wx .cyclone-next-name strong { grid-column: 2; grid-row: 1 / 3; color: var(--wx-accent-text); font-size: 19px; font-weight: 800; }
+.wx .cyclone-next-name small { grid-column: 1; font-size: 11px; line-height: 1.45; color: var(--wx-text-2); }
+.wx .cyclone-notification-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.wx .cyclone-notification-controls small { flex: 1; min-width: 200px; }
+.wx .cyclone-notification-list { display: flex; flex-direction: column; margin-top: 14px; }
+.wx .cyclone-notification-list > div { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-top: 1px solid var(--wx-border); }
+.wx .notification-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #ff755e; box-shadow: 0 0 0 4px #ff755e22; }
+.wx .cyclone-notification-list > div > div { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.wx .cyclone-notification-list strong { font-size: 12px; }
+.wx .cyclone-notification-list small, .wx .cyclone-notification-list time { font-size: 11px; color: var(--wx-text-3); }
+.wx .cyclone-notification-list time { white-space: nowrap; }
+
+/* ---------- threat map (fixed dark palette over OSM tiles) ---------- */
+.wx .threat-map-wrap { margin-top: 15px; }
+.wx .map-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.wx .map-toolbar > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wx .map-toolbar strong { font-size: 13px; }
+.wx .map-toolbar small { font-size: 11px; color: var(--wx-text-3); line-height: 1.5; }
+.wx .map-actions { display: flex; gap: 6px; flex: none; }
+.wx .map-actions button {
+  display: grid; place-items: center; min-width: 34px; height: 32px; border: 1px solid var(--wx-border-strong);
+  background: var(--wx-inset); color: var(--wx-text); border-radius: 6px; padding: 0 10px; font-size: 14px; cursor: pointer;
+}
+.wx .threat-map {
+  position: relative; width: 100%; height: 560px; overflow: hidden; background: #18283b; border-radius: 9px;
+  isolation: isolate; cursor: grab; touch-action: none; user-select: none;
+}
+.wx .threat-map:active { cursor: grabbing; }
+.wx .threat-map img { max-width: none; user-select: none; pointer-events: none; }
+.wx .map-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.wx .cyclone-path { fill: none; stroke: #ffcb68; stroke-width: 3; stroke-dasharray: 7 5; stroke-linejoin: round; }
+.wx .storm-observed { fill: #fa684f; stroke: #fff2d9; stroke-width: 2; }
+.wx .storm-forecast { fill: #f4c15e; stroke: #312a1e; stroke-width: 2; }
+.wx .location-halo { fill: #69c9ff55; stroke: #e6f6ff; stroke-width: 2; }
+.wx .location-dot { fill: #2488ff; stroke: #fff; stroke-width: 2; }
+.wx .map-label { fill: #fff; font: 12px sans-serif; paint-order: stroke; stroke: #102033; stroke-width: 3px; stroke-linejoin: round; }
+.wx .wind-zone { fill: #ff4f5f38; stroke: #ff6574; stroke-width: 2; }
+.wx .forecast-cone { fill: #f4c15e35; stroke: #f4c15e; stroke-width: 2; stroke-dasharray: 5 4; }
+.wx .cyclone-current-halo { fill: #ff604b88; stroke: #fff4ed; stroke-width: 3; }
+.wx .cyclone-pulse {
+  fill: #ff594033; stroke: #f34632; stroke-width: 2; transform-box: fill-box; transform-origin: center;
+  animation: wx-cyclone-pulse 1.8s ease-out infinite;
+}
+.wx .cyclone-current-label { fill: #fff; font: 800 13px sans-serif; paint-order: stroke; stroke: #76271e; stroke-width: 4px; stroke-linejoin: round; }
+.wx .cyclone-logo-bg { fill: #ef3e31; stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 4px #000b); }
+.wx .cyclone-logo-swirl { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px #781c15); }
+@keyframes wx-cyclone-pulse { 0% { opacity: .9; transform: scale(.55); } 100% { opacity: 0; transform: scale(1.8); } }
+.wx .map-attribution { position: absolute; bottom: 4px; right: 6px; background: #07101bbd; padding: 3px 5px; border-radius: 3px; color: #eef2f5; font-size: 10px; }
+.wx .map-legend { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; padding-top: 10px; color: var(--wx-text-2); font-size: 11px; }
+.wx .map-legend span { display: flex; align-items: center; gap: 6px; }
+.wx .map-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.wx .legend-location { background: #2488ff; }
+.wx .legend-forecast { background: #f4c15e; }
+.wx .legend-wind { background: #ff6574; }
+.wx .legend-cone { background: #f4c15e; }
+.wx .legend-current-cyclone { background: #f34632; box-shadow: 0 0 0 3px #ff594055; }
+/* GDACS storms: wind-impact areas (low opacity), tracks, hollow forecast points, ended storms greyed. */
+.wx .storm-zone { stroke-width: 1.5; }
+.wx .storm-zone-green { fill: #3fbf6b26; stroke: #3fbf6b; }
+.wx .storm-zone-orange { fill: #ff9a2e30; stroke: #ff9a2e; }
+.wx .storm-zone-red { fill: #ff3b3b33; stroke: #ff4f4f; }
+.wx .storm-track { fill: none; stroke: #fff2d9; stroke-width: 2.5; stroke-linejoin: round; }
+.wx .storm-track-forecast { stroke: #ffcb68; stroke-dasharray: 7 5; }
+.wx .storm-point { fill: #fa684f; stroke: #fff2d9; stroke-width: 1.5; }
+.wx .storm-point-forecast { fill: #18283b; stroke: #ffcb68; stroke-width: 2; }
+.wx .storm-ended .storm-zone { fill: #9aa3ad1f; stroke: #b5bec8; stroke-dasharray: 4 3; }
+.wx .storm-ended .storm-track { stroke: #c3cad2; opacity: .8; }
+.wx .storm-ended .storm-point { fill: #8c96a1; stroke: #e6eaee; }
+.wx .storm-ended .storm-point-forecast { fill: #18283b; stroke: #b5bec8; }
+.wx .storm-ended .forecast-cone { fill: #b5bec814; stroke: #b5bec8; }
+.wx .storm-ended-dot { fill: #8c96a1; stroke: #fff; stroke-width: 2; }
+.wx .storm-ended .map-label { fill: #e3e7eb; }
+.wx .storm-focused .storm-zone { stroke-width: 2.5; }
+.wx .legend-ended { background: #8c96a1; }
+.wx .map-legend i.legend-forecast-hollow { background: transparent; border: 2px solid #e0a63a; }
+.wx .map-legend i.legend-zone { border-radius: 2px; }
+.wx .legend-zone-green { background: #3fbf6b88; }
+.wx .legend-zone-orange { background: #ff9a2e99; }
+.wx .legend-zone-red { background: #ff3b3b99; }
+.wx .storm-list { margin-top: 14px; border-top: 1px solid var(--wx-border); padding-top: 12px; }
+.wx .storm-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.wx .storm-list-head strong { font-size: 13px; }
+.wx .storm-show-all { border: 1px solid var(--wx-border-strong); background: var(--wx-inset); color: var(--wx-text); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.wx .storm-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wx .storm-row {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; min-width: 0; text-align: left;
+  padding: 10px 12px; border: 1px solid var(--wx-border); border-radius: 8px; background: var(--wx-inset); color: var(--wx-text); cursor: pointer;
+}
+.wx .storm-row:hover { background: var(--wx-hover); }
+.wx .storm-row.selected { border-color: var(--wx-accent); box-shadow: 0 0 0 1px var(--wx-accent); }
+.wx .storm-row.ended { opacity: .8; }
+.wx .storm-row-main { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
+.wx .storm-row-main strong { font-size: 13px; overflow-wrap: anywhere; }
+.wx .storm-row small { font-size: 11px; color: var(--wx-text-3); line-height: 1.45; overflow-wrap: anywhere; }
+.wx .storm-badge { border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.wx .storm-badge-green { background: var(--wx-ok-bg); color: var(--wx-ok-text); }
+.wx .storm-badge-orange { background: var(--wx-caution-bg); color: var(--wx-caution-text); }
+.wx .storm-badge-red, .wx .storm-badge-inside { background: var(--wx-danger-bg); color: var(--wx-danger-text); }
+.wx .storm-badge-ended { background: var(--wx-hover); color: var(--wx-text-2); }
+.wx .map-data-note { margin: 10px 0 0; color: var(--wx-text-3); font-size: 11px; line-height: 1.55; }
+.wx .map-fullscreen { position: fixed; inset: 0; z-index: 1000; margin: 0; overflow-y: auto; padding: 16px 20px; background: var(--wx-bg); }
+.wx .map-fullscreen .threat-map { height: calc(100vh - 170px); height: calc(100dvh - 170px); min-height: 300px; }
+
+/* ---------- footer ---------- */
+.wx .app-attribution { max-width: 1500px; margin: 8px auto 0; padding: 12px 24px 24px; border-top: 1px solid var(--wx-border); color: var(--wx-text-3); font-size: 11px; }
+.wx .app-attribution a { color: var(--wx-text-2); }
+.wx .app-attribution a:hover { color: var(--wx-accent-text); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1050px) {
+  .wx .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .wx .wx-header { padding: 10px 12px; }
+  .wx .wx-tabs { padding: 6px 8px; }
+  .wx .wx-banner { margin: 12px 12px 0; }
+  .wx .content { padding: 18px 12px 4px; }
+  .wx .page-title { align-items: flex-start; flex-direction: column; }
+  .wx .page-title h1 { font-size: 21px; }
+  .wx .two-col, .wx .hazard-grid, .wx .cyclone-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .wx .controls { flex-wrap: wrap; }
+  .wx .controls label { min-width: 40%; }
+  .wx .controls button { flex: 1 1 100%; justify-content: center; }
+  .wx .metric-grid, .wx .metric-grid-tight { gap: 9px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wx .metric { padding: 12px; }
+  .wx .metric strong { font-size: 19px; }
+  .wx .panel { padding: 14px; }
+  .wx .config-form { align-items: stretch; }
+  .wx .config-form label { min-width: 42%; }
+  .wx .location-form .location-search-field { min-width: 100%; }
+  .wx .report-controls { align-items: stretch; flex-wrap: wrap; }
+  .wx .report-controls label { max-width: none; min-width: 100%; }
+  .wx .report-controls .refresh { margin-left: 0; }
+  .wx .imd-feed-controls label { min-width: 100%; }
+  .wx .imd-feed-controls button { width: 100%; justify-content: center; }
+  .wx .imd-response-head { gap: 6px; flex-direction: column; }
+  .wx .imd-radar-card { flex-direction: column; }
+  .wx .map-toolbar { align-items: flex-start; flex-direction: column; }
+  .wx .threat-map { height: 420px; }
+  .wx .storm-row { padding: 9px 10px; }
+  .wx .map-fullscreen { padding: 12px; }
+  .wx .cyclone-feed-status { align-items: flex-start; flex-wrap: wrap; }
+  .wx .cyclone-updated { width: 100%; padding-left: 36px; white-space: normal; }
+  .wx .cyclone-current-label { font-size: 11px; }
+      .wx .cyclone-watch-heading { align-items: flex-start; flex-direction: column; }
+  .wx .cyclone-notification-list > div { align-items: flex-start; flex-wrap: wrap; }
+  .wx .cyclone-notification-list time { margin-left: 18px; width: 100%; }
+  .wx .app-attribution { padding: 12px 12px 20px; }
+}
+@media (max-width: 480px) {
+  .wx .wx-brand-text { display: none; }
+  .wx .wx-header-actions { flex: 1; justify-content: flex-end; }
+  .wx .location-picker { flex: 1; }
+  .wx .location-picker select { max-width: none; }
+  .wx .wx-tab { padding: 0 10px; }
+  .wx .threat-map { height: 360px; }
+}

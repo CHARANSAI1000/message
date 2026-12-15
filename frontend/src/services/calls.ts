@@ -14,6 +14,9 @@ import type { Realtime } from './realtime';
 import { startRingback, startRinging, stopRingback, stopRinging } from './sounds';
 import type { SealedSignal, Vault } from './vault';
 
+/** How long to wait for the media connection after both sides accepted. */
+const CONNECT_TIMEOUT_MS = 30_000;
+
 export type CallStatus = 'outgoing' | 'incoming' | 'connecting' | 'active' | 'ended';
 
 export type CallView = {
@@ -61,6 +64,7 @@ export class CallEngine {
   private facing: 'user' | 'environment' = 'user';
   private timer: number | undefined;
   private disconnectTimer: number | undefined;
+  private connectTimer: number | undefined;
   private unsubscribe: (() => void)[] = [];
 
   constructor(private vault: Vault, private rt: Realtime, private onChange: (v: CallView | null) => void) {
@@ -136,6 +140,7 @@ export class CallEngine {
     window.clearTimeout(this.timer);
     const video = withVideo ?? view.video;
     this.patch({ status: 'connecting', video });
+    this.startConnectTimer();
     try {
       const local = await this.getMedia(video);
       this.patch({ local, cameraOn: video });
@@ -276,6 +281,7 @@ export class CallEngine {
       const s = pc.connectionState;
       if (s === 'connected') {
         window.clearTimeout(this.disconnectTimer);
+        window.clearTimeout(this.connectTimer);
         stopRingback();
         if (this.view && this.view.status !== 'active') this.patch({ status: 'active', startedAt: Date.now(), endReason: undefined });
       } else if (s === 'failed') {
@@ -328,6 +334,7 @@ export class CallEngine {
         stopRingback();
         window.clearTimeout(this.timer);
         this.patch({ status: 'connecting' });
+        this.startConnectTimer();
         await this.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
         await this.flushIce();
         break;
@@ -347,6 +354,19 @@ export class CallEngine {
     }
   }
 
+  /**
+   * Both sides agreed to talk but no media path opened (some mobile networks and routers block direct
+   * calls; a TURN relay fixes that). Don't leave people on "Connecting…" forever.
+   */
+  private startConnectTimer() {
+    window.clearTimeout(this.connectTimer);
+    this.connectTimer = window.setTimeout(() => {
+      if (this.view?.status === 'connecting' && this.pc?.connectionState !== 'connected') {
+        void this.end('failed', "Couldn't connect — this network blocks direct calls. Try Wi-Fi, or ask the admin to set up a call relay (TURN).");
+      }
+    }, CONNECT_TIMEOUT_MS);
+  }
+
   private async end(status: CallLogEntry['status'], reason?: string) {
     const view = this.view;
     if (!view || view.status === 'ended') return;
@@ -354,6 +374,7 @@ export class CallEngine {
     stopRingback();
     window.clearTimeout(this.timer);
     window.clearTimeout(this.disconnectTimer);
+    window.clearTimeout(this.connectTimer);
     this.pc?.close();
     this.pc = null;
     view.local?.getTracks().forEach((t) => t.stop());

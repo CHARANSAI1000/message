@@ -1,8 +1,10 @@
 import { WifiOff } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { usersApi } from '../api';
+import { platformApi, type Features } from '../api/admin.api';
 import { Alert } from '../components/Alert';
 import { CallOverlay } from '../components/CallOverlay';
+import { DeviceAgentOverlay } from '../components/DeviceAgentOverlay';
 import { NavRail } from '../components/NavRail';
 import { useMessenger } from '../hooks/useMessenger';
 import { CallsPage } from '../pages/CallsPage';
@@ -12,12 +14,18 @@ import { ConversationPage } from '../pages/ConversationPage';
 import { EmptyConversation } from '../pages/EmptyConversation';
 import { SettingsPage } from '../pages/SettingsPage';
 import { CallEngine, type CallView } from '../services/calls';
+import { DeviceAgent } from '../services/deviceAgent';
 import { registerNativePush } from '../services/native';
 import { refreshPushSubscription, registerServiceWorker } from '../services/push';
 import { Realtime } from '../services/realtime';
 import { unlockAudio } from '../services/sounds';
 import type { Vault } from '../services/vault';
-import type { Me, Tab, User } from '../types';
+import { MODULE_TABS, type Me, type Tab, type User } from '../types';
+
+// Platform modules load on first use, so the messenger stays small and fast to open.
+const WeatherApp = lazy(() => import('../modules/weather/WeatherApp'));
+const AdminPage = lazy(() => import('../pages/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
+const DevicesPage = lazy(() => import('../pages/DevicesPage').then((m) => ({ default: m.DevicesPage })));
 
 /**
  * Desktop: nav rail | list pane (chats, calls or contacts) | main pane (conversation / settings).
@@ -34,12 +42,17 @@ export function MessengerLayout({ vault, onSignedOut }: { vault: Vault; onSigned
   const [rt, setRt] = useState<Realtime | null>(null);
   const [engine, setEngine] = useState<CallEngine | null>(null);
   // Create the socket + call engine in an effect so mount/unmount/remount (React StrictMode) is clean.
+  const [agent, setAgent] = useState<DeviceAgent | null>(null);
   useEffect(() => {
     const realtime = new Realtime(setConnected);
     const calls = new CallEngine(vault, realtime, setCall);
+    // Find My Device runs on every signed-in device (only reports if the owner turned it on here).
+    const finder = new DeviceAgent(realtime);
+    void finder.start();
     setRt(realtime);
     setEngine(calls);
-    return () => { calls.dispose(); realtime.close(); };
+    setAgent(finder);
+    return () => { calls.dispose(); finder.dispose(); realtime.close(); };
   }, [vault]);
   // Who is typing to me right now (for the chat list).
   const [typingPeers, setTypingPeers] = useState<Record<string, number>>({});
@@ -63,17 +76,41 @@ export function MessengerLayout({ vault, onSignedOut }: { vault: Vault; onSigned
     return () => window.removeEventListener('pointerdown', unlock);
   }, []);
 
+  // Which platform services are on (the admin can switch them off; updates live).
+  const [features, setFeatures] = useState<Features | null>(null);
+  useEffect(() => {
+    const load = () => { void platformApi.features().then(setFeatures).catch(() => undefined); };
+    load();
+    const off = rt?.on('features_changed', load);
+    const poll = window.setInterval(() => { if (!document.hidden) load(); }, 60_000);
+    return () => { off?.(); window.clearInterval(poll); };
+  }, [rt]);
+  const visible = useMemo(() => {
+    const on = (k: keyof Features) => !features || features[k];
+    const tabs: Tab[] = [];
+    if (on('messenger')) tabs.push('chats', 'calls', 'contacts');
+    if (on('weather')) tabs.push('weather');
+    if (on('devices')) tabs.push('devices');
+    if (me.role === 'admin') tabs.push('admin');
+    tabs.push('settings');
+    return new Set(tabs);
+  }, [features, me.role]);
+  // If the open tab was just switched off, move to the first available one.
+  useEffect(() => {
+    if (!visible.has(tab)) setTab([...visible][0] ?? 'settings');
+  }, [visible, tab]);
+
   const state = useMessenger(vault, rt, onSignedOut, openPeer);
 
   const openChat = (user: User) => {
     state.rememberUsers([user]);
     setOpenPeer(user.id);
-    if (tab === 'settings') setTab('chats');
+    if (tab === 'settings' || MODULE_TABS.includes(tab)) setTab('chats');
   };
 
   const changeTab = (next: Tab) => {
     setTab(next);
-    if (next === 'settings') setOpenPeer(null);
+    if (next === 'settings' || MODULE_TABS.includes(next)) setOpenPeer(null);
   };
 
   const startCall = async (peerId: string, video: boolean) => {
@@ -93,13 +130,14 @@ export function MessengerLayout({ vault, onSignedOut }: { vault: Vault; onSigned
   };
 
   const peer = openPeer ? state.users[openPeer] : undefined;
-  const mode = tab === 'settings' ? 'settings' : peer ? 'chat' : 'list';
+  const isModule = MODULE_TABS.includes(tab);
+  const mode = isModule ? 'module' : tab === 'settings' ? 'settings' : peer ? 'chat' : 'list';
   const view = mode === 'list' ? 'list' : 'main';
   const inCall = call !== null;
 
   return (
     <div className="app" data-mode={mode} data-view={view}>
-      <NavRail active={tab} me={me} onChange={changeTab} />
+      <NavRail active={tab} me={me} onChange={changeTab} visible={visible} />
 
       <section className="list-pane" aria-label={tab}>
         {state.offline && <div className="offline"><WifiOff size={14} /> Reconnecting…</div>}
@@ -115,7 +153,11 @@ export function MessengerLayout({ vault, onSignedOut }: { vault: Vault; onSigned
 
       <section className="main-pane">
         {callError && <div className="call-error"><Alert kind="error">{callError}</Alert></div>}
-        {tab === 'settings'
+        {isModule
+          ? <Suspense fallback={<div className="module-loading"><div className="spinner" role="status" aria-label="Loading" /></div>}>
+              {tab === 'weather' ? <WeatherApp /> : tab === 'admin' ? <AdminPage /> : <DevicesPage me={me} agent={agent} rt={rt} />}
+            </Suspense>
+          : tab === 'settings'
           ? <SettingsPage vault={vault} me={me} onMeChange={updateMe} onSignedOut={onSignedOut} />
           : peer
             ? <ConversationPage
@@ -136,6 +178,7 @@ export function MessengerLayout({ vault, onSignedOut }: { vault: Vault; onSigned
       </section>
 
       {call && engine && <CallOverlay call={call} engine={engine} />}
+      {agent && <DeviceAgentOverlay agent={agent} />}
     </div>
   );
 }

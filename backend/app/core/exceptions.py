@@ -44,8 +44,20 @@ class TooManyRequests(AppError):
     status_code = 429
 
 
+class ServiceUnavailable(AppError):
+    status_code = 503
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
+
     @app.exception_handler(AppError)
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
         body = {"detail": exc.detail, **({"code": exc.code} if exc.code else {}), **exc.extra}
         return JSONResponse(body, status_code=exc.status_code, headers=exc.headers)
+
+    @app.exception_handler(PoolTimeout)
+    async def handle_pool_timeout(_request: Request, _exc: PoolTimeout) -> JSONResponse:
+        # Every database connection is busy: shed load quickly; clients retry with backoff.
+        return JSONResponse({"detail": "The service is busy. Please try again in a moment.", "code": "busy"},
+                            status_code=503, headers={"Retry-After": "2"})

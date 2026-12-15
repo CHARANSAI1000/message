@@ -1,0 +1,30 @@
+/* Stolen / lost phone support: public pages and the admin panel section. Uses the global tokens. */
+.support-page { height: 100dvh; overflow-y: auto; background: var(--bg, var(--surface-2)); }
+.support-wrap { width: min(720px, 100%); margin: 0 auto; padding: 28px 16px 48px; display: grid; gap: 18px; }
+.support-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.support-top a { font-size: 13.5px; }
+.support-wrap h1 { font-size: clamp(24px, 4vw, 30px); letter-spacing: -0.02em; margin: 0 0 6px; }
+.support-wrap h2 { font-size: 17px; margin: 0; }
+.support-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--text-2); font-size: 14.5px; line-height: 1.5; }
+.support-ref { font-family: var(--mono); font-weight: 700; font-size: 20px; letter-spacing: .08em; }
+.support-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 560px) { .support-grid2 { grid-template-columns: minmax(0, 1fr); } }
+.support-map { height: min(60vh, 460px); border-radius: var(--r-lg, 14px); overflow: hidden; border: 1px solid var(--border); }
+.support-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: var(--text-2); }
+.support-stats span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* admin panel */
+.sc-layout { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .sc-layout { grid-template-columns: minmax(0, 1fr); } }
+.sc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sc-item { width: 100%; text-align: left; display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.sc-item:hover { background: var(--surface-2); }
+.sc-item.active { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 30%, transparent); }
+.sc-compare { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sc-compare th, .sc-compare td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.sc-compare th { font-weight: 600; color: var(--text-3); font-size: 12.5px; width: 22%; }
+.sc-check { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.sc-check.ok { border-color: color-mix(in srgb, var(--success) 40%, var(--border)); background: var(--success-soft); }
+.sc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+.sc-history time { color: var(--text-3); margin-right: 8px; }

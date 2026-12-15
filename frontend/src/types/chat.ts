@@ -19,4 +19,7 @@ export type ChatMessage = {
   ttlSeconds: number | null;
 };
 
-export type Tab = 'chats' | 'calls' | 'contacts' | 'settings';
+export type Tab = 'chats' | 'calls' | 'contacts' | 'weather' | 'devices' | 'admin' | 'settings';
+
+/** Platform services that take the whole main area (no list pane). */
+export const MODULE_TABS: readonly Tab[] = ['weather', 'devices', 'admin'];

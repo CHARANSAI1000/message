@@ -97,3 +97,33 @@ export function stopRingback() {
   window.clearInterval(backTimer);
   backTimer = undefined;
 }
+
+// ---------------------------------------------------------------- Find My Device alarm
+let alarmTimer: number | undefined;
+let alarmStop: number | undefined;
+
+/**
+ * Loud repeating alarm for "Play sound" from Find My Device. Ignores the app's silent/sound
+ * preferences on purpose (like a phone's find-my alarm). Returns false if the browser blocked audio
+ * (no user interaction yet), so the caller can report that back to the owner.
+ */
+export function startFindAlarm(seconds: number, onEnd?: () => void): boolean {
+  stopFindAlarm();
+  const a = audio();
+  if (!a) return false;
+  const beep = () => {
+    [0, 0.25, 0.5].forEach((s) => { tone(1046.5, s, 0.18, 0.35, 'square'); tone(1568, s + 0.09, 0.09, 0.25, 'square'); });
+    try { navigator.vibrate?.([300, 150, 300, 150, 300]); } catch { /* unsupported */ }
+  };
+  beep();
+  alarmTimer = window.setInterval(beep, 1100);
+  alarmStop = window.setTimeout(() => { stopFindAlarm(); onEnd?.(); }, Math.max(5, Math.min(120, seconds)) * 1000);
+  return a.state === 'running';
+}
+
+export function stopFindAlarm() {
+  if (alarmTimer !== undefined) window.clearInterval(alarmTimer);
+  if (alarmStop !== undefined) window.clearTimeout(alarmStop);
+  alarmTimer = alarmStop = undefined;
+  try { navigator.vibrate?.(0); } catch { /* unsupported */ }
+}

@@ -12,6 +12,21 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: str = DEV_DATABASE_URL
     db_pool_max: int = 5
+    db_pool_overflow: int = 0          # extra short-lived connections allowed above db_pool_max
+    db_pool_timeout_seconds: float = 5  # wait this long for a free connection, then answer 503 (no pile-ups)
+    db_statement_timeout_ms: int = 0   # >0 kills runaway queries; leave 0 behind poolers that reject startup options
+
+    # ---- Scale-out (high traffic). Without REDIS_URL everything works in one process (free tier).
+    # With REDIS_URL, several instances/workers share rate limits, real-time delivery and caches.
+    redis_url: str = ""
+    web_concurrency: int = 1           # uvicorn workers per container (WEB_CONCURRENCY); >1 needs REDIS_URL
+    # Load shedding: requests in flight per process. Beyond this the server answers 503 + Retry-After
+    # immediately instead of queueing until everything times out.
+    max_inflight_requests: int = 256
+    # Every API client (per IP) — a broad flood guard on top of the per-feature limits.
+    # Generous: many mobile users in India share one carrier-grade NAT address. Put a WAF/CDN (e.g. Cloudflare)
+    # in front for real DDoS protection; this is only a last-line guard per instance.
+    global_rate_limit_per_minute: int = 3000
 
     # Public origin the browser uses, e.g. https://my-messenger.onrender.com.
     # State-changing requests whose Origin header is not listed are rejected.
@@ -49,6 +64,9 @@ class Settings(BaseSettings):
     smtp_from_email: str = "no-reply@example.com"
     smtp_from_name: str = "ForYou"
     otp_ttl_minutes: int = 10
+    # DEVELOPMENT ONLY: also print one-time codes in the server terminal (even when email works).
+    # Refused in production: anyone with log access could sign in as any user.
+    dev_print_email_codes: bool = False
     otp_max_attempts: int = 5
     unverified_account_hours: int = 24
 
@@ -57,8 +75,14 @@ class Settings(BaseSettings):
     max_avatar_bytes: int = 300 * 1024
     message_edit_minutes: int = 15
 
-    # Calls: STUN is always included. Add a TURN relay for restrictive networks, either static
-    # credentials (TURN_URLS comma-separated, TURN_USERNAME, TURN_CREDENTIAL) or Cloudflare Realtime TURN.
+    # Calls: STUN is always included. For networks that block direct calls (mobile data, strict routers)
+    # add a TURN relay. Preferred: OUR OWN coturn servers with short-lived credentials (no third party):
+    #   TURN_SERVERS = comma-separated turn:/turns: URLs of our relays
+    #   TURN_SHARED_SECRET = the same long random secret as coturn's static-auth-secret
+    # Alternatives kept for compatibility: static TURN_URLS/USERNAME/CREDENTIAL, or Cloudflare.
+    turn_servers: str = ""
+    turn_shared_secret: str = ""
+    turn_credential_ttl_seconds: int = 6 * 3600
     turn_urls: str = ""
     turn_username: str = ""
     turn_credential: str = ""
@@ -72,6 +96,39 @@ class Settings(BaseSettings):
 
     # Firebase Cloud Messaging for the native apps (service-account JSON text, or base64 of it).
     fcm_service_account_json: str = ""
+
+    # ---- Platform admin (exactly one). On start-up this account becomes admin (created if missing, using
+    # ADMIN_PASSWORD only for that first creation; it is stored hashed). Any other admin is demoted.
+    admin_email: str = ""
+    admin_password: str = ""
+    admin_session_hours: int = 12  # admin console needs a fresh authenticator code this often
+
+    # ---- Find My Device
+    # AES-256-GCM key (base64 of 32 random bytes) that encrypts stored device locations at rest.
+    # Generate with `make location-key`. Required in production; development derives a fixed dev key.
+    location_encryption_key: str = ""
+    device_location_history: int = 50          # points kept per device (trail on the map)
+    device_location_retention_days: int = 30   # older points are deleted
+    device_command_ttl_seconds: int = 600      # an undelivered locate/ring command expires after this
+
+    # ---- Weather & solar module (public data providers; responses are cached and shared)
+    open_meteo_base_url: str = "https://api.open-meteo.com/v1"
+    open_meteo_geocoding_url: str = "https://geocoding-api.open-meteo.com/v1/search"
+    open_meteo_flood_url: str = "https://flood-api.open-meteo.com/v1/flood"
+    open_street_map_reverse_url: str = "https://nominatim.openstreetmap.org/reverse"
+    usgs_earthquake_url: str = "https://earthquake.usgs.gov/fdsnws/event/1/query"
+    weather_default_latitude: float = 17.385
+    weather_default_longitude: float = 78.486
+    weather_default_location_name: str = "Hyderabad"
+    solar_system_efficiency: float = 0.75
+    imd_alerts_enabled: bool = True
+    imd_api_base_url: str = "https://api.imd.gov.in/api/v1"
+    imd_alerts_feed_url: str = "https://api.imd.gov.in/api/v1/cyclone_track"
+    imd_cyclone_wind_url: str = "https://api.imd.gov.in/api/v1/cyclone_wind"
+    imd_cyclone_cone_url: str = "https://api.imd.gov.in/api/v1/cyclone_cou"
+    imd_api_auth_header_name: str = "Authorization"
+    imd_api_authorization_header: str = ""
+    weather_upstream_concurrency: int = 16     # max simultaneous calls to outside weather providers per process
 
     # Built React app. Served from the same origin, so no CORS is needed.
     static_dir: Path = Path(__file__).resolve().parents[2] / "static"  # backend/static (dev) or /app/static (Docker)
@@ -111,6 +168,14 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires an https:// PUBLIC_ORIGIN")
             if not self.email_delivery_enabled:
                 raise ValueError("Production requires email settings (SMTP_* or EMAIL_PROVIDER=brevo + BREVO_API_KEY)")
+            if self.dev_print_email_codes:
+                raise ValueError("DEV_PRINT_EMAIL_CODES must be off in production")
+            if not self.location_encryption_key:
+                raise ValueError("Production requires LOCATION_ENCRYPTION_KEY (run `make location-key`)")
+        if self.turn_servers.strip() and len(self.turn_shared_secret) < 32:
+            raise ValueError("TURN_SERVERS needs TURN_SHARED_SECRET of at least 32 characters (make turn-secret)")
+        if self.web_concurrency > 1 and not self.redis_url:
+            raise ValueError("WEB_CONCURRENCY > 1 requires REDIS_URL (shared rate limits and real-time delivery)")
         return self
 
 

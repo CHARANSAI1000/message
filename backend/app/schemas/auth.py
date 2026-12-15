@@ -104,6 +104,7 @@ class Me(BaseModel):
     read_receipts: bool = True
     discoverable: bool = True
     key_id: int | None
+    role: str = "user"
 
 
 class AuthConfig(BaseModel):

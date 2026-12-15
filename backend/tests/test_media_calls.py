@@ -154,6 +154,8 @@ def test_signal_relay_sync_nudge_and_blocking(monkeypatch):
             a_ws.send_json({"type": "signal", "to": bob["id"], "hint": "offer", "video": True, "payload": {"iv": "x", "ct": "y"}})
             got = b_ws.receive_json()
             assert got == {"type": "signal", "from": alice["id"], "from_name": "alice", "payload": {"iv": "x", "ct": "y"}}
+            a_ws.send_json({"type": "ping"})  # messages are handled in order: the offer is fully processed
+            assert a_ws.receive_json() == {"type": "pong"}
             assert pushes and pushes[-1]["type"] == "call" and pushes[-1]["video"] is True
 
             # Sending a message nudges both sides to sync (no content over the socket).

@@ -10,6 +10,13 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["SMTP_HOST"] = ""  # never send real email from tests
 os.environ["EMAIL_PROVIDER"] = "smtp"
 os.environ["CLEANUP_INTERVAL_SECONDS"] = "0"  # tests call cleanup explicitly
+# Redis is opt-in for tests (`make test-redis` sets TEST_REDIS_URL): the same suite then runs against
+# shared state (rate limits, real-time fan-out, cache), exactly as a scaled-out deployment does.
+os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "")
+os.environ["GLOBAL_RATE_LIMIT_PER_MINUTE"] = "0"  # tests make many requests from one IP
+os.environ["ADMIN_EMAIL"] = ""  # admin tests set it explicitly
+os.environ["ADMIN_PASSWORD"] = ""
+os.environ["DEV_PRINT_EMAIL_CODES"] = "false"
 for _var in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "TURN_URLS", "CLOUDFLARE_TURN_KEY_ID", "BREVO_API_KEY", "FCM_SERVICE_ACCOUNT_JSON"):
     os.environ[_var] = ""  # tests never use real local secrets
 os.environ["GOOGLE_CLIENT_ID"] = "test-client.apps.googleusercontent.com"
@@ -18,8 +25,10 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from sqlalchemy import text  # noqa: E402
 
+from app.core.cache import cache  # noqa: E402
 from app.core.database import engine  # noqa: E402
 from app.core.rate_limit import limiter  # noqa: E402
+from app.models import Base  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import email_service  # noqa: E402
 
@@ -51,8 +60,17 @@ def _app():
 
 @pytest.fixture(autouse=True)
 def clean(_app):
-    sql("TRUNCATE users, sessions, public_keys, contacts, blocks, messages, email_codes, attachments, push_subscriptions, device_tokens CASCADE")
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    sql(f"TRUNCATE {tables} CASCADE")
     limiter.reset()
+    cache.clear()
+    from app.modules.admin import features
+
+    features.invalidate()
+    if os.environ["REDIS_URL"]:  # dedicated test database: start every test from empty shared state
+        import redis
+
+        redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
     yield
 
 

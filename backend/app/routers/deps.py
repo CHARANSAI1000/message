@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import Unauthorized
+from app.core.security import hash_token
+from app.modules.devices import service as devices_service
 from app.services import session_service
 from app.services.session_service import CurrentUser
 
@@ -20,6 +22,9 @@ def current_user(request: Request, db: DbSession) -> CurrentUser:
         raise Unauthorized("Not signed in")
     user = session_service.resolve(db, token)
     if user is None:
+        # A device erased remotely by its owner learns it here and deletes its local keys and data.
+        if devices_service.wiped_by_token(db, hash_token(token)):
+            raise Unauthorized("This device was erased by its owner.", code="device_wiped")
         raise Unauthorized("Not signed in")
     return user
 

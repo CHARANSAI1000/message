@@ -13,4 +13,8 @@ ext {
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '14.0.1'
+    // Find My Device
+    playServicesLocationVersion = '21.3.0'
+    androidxWorkVersion = '2.10.1'
+    firebaseMessagingVersion = '25.0.1' // also picked up by @capacitor/push-notifications
 }

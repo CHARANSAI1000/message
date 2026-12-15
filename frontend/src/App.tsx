@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ApiError, authApi } from './api';
-import { AlertTriangle, RotateCw } from 'lucide-react';
+import { AlertTriangle, Eraser, RotateCw } from 'lucide-react';
 import { takeGoogleReturn } from './components/GoogleButton';
 import { AuthLayout } from './layouts/AuthLayout';
 import { CenteredLayout } from './layouts/CenteredLayout';
 import { MessengerLayout } from './layouts/MessengerLayout';
 import { AuthPage } from './pages/AuthPage';
 import { KeySetupPage } from './pages/KeySetupPage';
+import { standaloneRoute } from './routes';
+import { ERASED_MARK } from './services/localWipe';
 import { Vault } from './services/vault';
 import type { Me } from './types';
 import { errorText } from './utils/format';
@@ -16,11 +18,25 @@ type Phase =
   | { kind: 'auth' }
   | { kind: 'keysetup'; vault: Vault }
   | { kind: 'ready'; vault: Vault }
-  | { kind: 'fatal'; message: string };
+  | { kind: 'fatal'; message: string }
+  | { kind: 'erased' };
 
-/** Top-level flow: session check → sign in → encryption key → messenger. */
+/** Top-level flow: standalone pages, or session check → sign in → encryption key → platform. */
 export default function App() {
-  const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const standalone = standaloneRoute(location.pathname);
+  if (standalone) {
+    return (
+      <Suspense fallback={<CenteredLayout><div className="spinner" role="status" aria-label="Loading" /></CenteredLayout>}>
+        <standalone.Page />
+      </Suspense>
+    );
+  }
+  return <PlatformApp />;
+}
+
+function PlatformApp() {
+  // After a remote erase (Find My Device) the app reloads here with all local data already deleted.
+  const [phase, setPhase] = useState<Phase>(() => location.hash === ERASED_MARK ? { kind: 'erased' } : { kind: 'loading' });
 
   const enter = async (me: Me) => {
     try {
@@ -39,6 +55,7 @@ export default function App() {
   const googleReturn = takeGoogleReturn();
 
   useEffect(() => {
+    if (location.hash === ERASED_MARK) return;
     if (googleReturn) { setPhase({ kind: 'auth' }); return; } // finish Google sign-in on the auth page
     authApi.me().then(enter).catch((e) => {
       setPhase(e instanceof ApiError && e.status === 401 ? { kind: 'auth' } : { kind: 'fatal', message: errorText(e) });
@@ -48,6 +65,21 @@ export default function App() {
   const signedOut = () => setPhase({ kind: 'auth' });
 
   switch (phase.kind) {
+    case 'erased':
+      return (
+        <CenteredLayout>
+          <div className="card">
+            <div className="card-header">
+              <span className="card-icon danger"><Eraser size={18} /></span>
+              <h2>This device was erased</h2>
+            </div>
+            <div className="card-body">
+              <p className="text-2">The account owner erased ForYou from this device with Find My Device. It has been signed out and its encryption keys and data were deleted.</p>
+              <div><button className="btn btn-primary" onClick={() => { history.replaceState(null, '', '/'); setPhase({ kind: 'auth' }); }}>Sign in</button></div>
+            </div>
+          </div>
+        </CenteredLayout>
+      );
     case 'loading':
       return <CenteredLayout><div className="spinner" role="status" aria-label="Loading" /></CenteredLayout>;
     case 'fatal':
