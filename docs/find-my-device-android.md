@@ -22,7 +22,7 @@ runs them even when the app is in the background or has been killed.
 | `.../fmd/FmdConfig.java` | Reads `server.url` from `assets/capacitor.config.json`, validates UUIDs and remembers recent command ids. |
 | `.../fmd/FindMyDevicePlugin.java` | Capacitor plugin `FindMyDevice`, registered in `MainActivity` before `super.onCreate`. |
 | `android/app/src/main/res/drawable/ic_stat_fmd.xml` | Monochrome status-bar icon. |
-| `src/services/findMyDeviceNative.ts` | Typed JS wrappers. They do nothing and return `null` outside the Android app. |
+| `src/features/devices/services/findMyDeviceNative.ts` | Typed JS wrappers. They do nothing and return `null` outside the Android app. |
 
 The changes to existing files are in `AndroidManifest.xml` (permissions, services and the FCM service swap),
 `app/build.gradle` (dependencies), `variables.gradle` (versions) and `MainActivity.java` (`registerPlugin`).

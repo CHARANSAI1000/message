@@ -66,30 +66,49 @@ CI (`.github/workflows/ci.yml`) runs both suites, plus `alembic check`, `pip-aud
 
 ## Project layout
 
-```
-apps/api/
-  app/
-    main.py               app factory: middleware, routers, startup migrations, cleanup job, static client
-    core/                 config.py, database.py (SQLAlchemy engine/session, migrations), security.py,
-                          rate_limit.py, middleware.py (headers/CSRF/size), exceptions.py
-    models/               SQLAlchemy ORM models: user, auth_session, public_key, contact, block, message
-    schemas/              Pydantic request/response schemas: auth, key, user, message, common
-    services/             business logic + queries: auth, session, key, user, contact, message, maintenance
-    routers/              thin HTTP layer: health, auth, keys, users, contacts, messages (+ deps.py)
-  migrations/             Alembic migrations (applied automatically on startup)
-  tests/                  pytest integration tests against real PostgreSQL
+A monorepo: runnable **apps**, **infrastructure** kept apart from code, and inside each app the code is
+grouped **by feature** — every feature owns its own folder.
 
-apps/web/src/
-  main.tsx, App.tsx       entry + top-level flow (session → key → messenger)
-  api/                    HTTP client + one module per backend router
-  types/                  shared TypeScript types (API shapes, chat, crypto)
-  services/               crypto.ts (WebCrypto E2EE), keystore.ts (IndexedDB), vault.ts
-  hooks/                  useMessenger (sync polling, decrypted state)
-  components/             Avatar, Brand, PageHeading, TabBar
-  layouts/                AuthLayout, MessengerLayout
-  pages/                  Auth, KeySetup, Chats, Conversation, Contacts, Settings
-  utils/, constants/, styles/
 ```
+apps/
+  api/                          backend (FastAPI)
+    app/
+      main.py                   app factory: middleware, startup (migrations, admin), static web app
+      routes.py                 every router + which admin feature switch guards it
+      all_models.py             every database model (for Alembic)
+      maintenance.py            periodic cleanup job
+      core/                     shared base: config, database, orm, security, cache, realtime (WebSocket hub),
+                                rate limits, middleware, exceptions, validation, health
+      modules/                  one folder per feature
+        accounts/               sign-up/in, sessions, profile, email codes   (routers/ services/ models/ schemas/)
+        messenger/              chats, contacts, keys, attachments, calls, presence
+        notifications/          web push, Firebase, email
+        devices/                Find My Device                      (router, service, models, schemas)
+        weather/                weather, solar, cyclones, hazards
+        admin/                  admin console, feature switches, audit log, two-step sign-in
+        support/                stolen-phone support cases
+        mcp/                    our MCP server for AI assistants (OAuth 2.1)
+    migrations/                 Alembic migrations (applied automatically on start)
+    tests/                      same folders as modules/: tests/accounts, tests/messenger, tests/weather, …
+  web/                          frontend (React) + Android/iPhone projects (Capacitor)
+    src/
+      app/                      start-up, top-level routes, layouts, navigation
+      shared/                   api client, ui (Modal, Toggle, Alert…), lib (realtime, push, sounds…),
+                                styles, types
+      features/                 auth, messenger, weather, devices, admin, settings, support, mcp
+infra/
+  docker/                       Dockerfile, local docker-compose
+  oracle/                       production deploy on one server (see docs/deploy-oracle.md)
+  turn/                         call relay (coturn) configuration
+scripts/                        local-services.sh (PostgreSQL, Redis, relay without Docker)
+docs/                           guides
+```
+
+Rules of thumb:
+- A feature talks to another feature only through its service functions — never another feature's router.
+- `core/` (backend) and `shared/` (frontend) never import a feature.
+- New feature → a new folder in `apps/api/app/modules/` and `apps/web/src/features/`, its router in
+  `app/routes.py`, its models in `app/all_models.py`, its tests in `tests/<feature>/`.
 
 Request flow: `router` → validates with a `schema` → calls a `service` → reads/writes `models` via SQLAlchemy → returns a `schema`.
 
@@ -97,7 +116,7 @@ Request flow: `router` → validates with a `schema` → calls a `service` → r
 
 ```bash
 cd backend
-# 1. change or add a model in app/models/
+# 1. change or add a model in the feature's models (and list it in app/all_models.py)
 # 2. generate a migration and review it
 DATABASE_URL=postgresql://… .venv/bin/alembic revision --autogenerate -m "add something"
 # 3. apply (the app also does this automatically on startup)

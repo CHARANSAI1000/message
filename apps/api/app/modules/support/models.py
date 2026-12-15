@@ -11,7 +11,7 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, ForeignKey, Index, LargeBinary, Text, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.core.orm import Base
 
 STATUSES = ("open", "verifying", "verified", "closed", "cancelled", "expired")
 ACTIVE = ("open", "verifying", "verified")

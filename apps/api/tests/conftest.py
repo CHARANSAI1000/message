@@ -28,9 +28,9 @@ from sqlalchemy import text  # noqa: E402
 from app.core.cache import cache  # noqa: E402
 from app.core.database import engine  # noqa: E402
 from app.core.rate_limit import limiter  # noqa: E402
-from app.models import Base  # noqa: E402
+from app.all_models import Base  # noqa: E402  (every table registered)
 from app.main import app  # noqa: E402
-from app.services import email_service  # noqa: E402
+from app.modules.notifications.services import email_service  # noqa: E402
 
 OUTBOX: list[dict] = []
 

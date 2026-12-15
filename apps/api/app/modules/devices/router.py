@@ -15,7 +15,7 @@ from app.modules.devices.schemas import (
     AckIn, CommandOut, DeviceDetailOut, DeviceOut, DeviceSelfIn, FindIn, HeartbeatIn, LocationIn, LostModeIn, RenameIn,
     RingIn, SelfStateOut, UnlockIn, WipeIn,
 )
-from app.routers.deps import AuthUser, DbSession
+from app.modules.accounts.deps import AuthUser, DbSession
 
 router = APIRouter(prefix="/api/v1/devices", tags=["find my device"])
 

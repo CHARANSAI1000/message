@@ -3,7 +3,7 @@
 from html import escape
 
 from app.core.config import settings
-from app.services import email_service
+from app.modules.notifications.services import email_service
 
 
 def origin() -> str:

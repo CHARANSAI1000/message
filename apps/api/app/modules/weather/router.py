@@ -14,8 +14,8 @@ from fastapi import APIRouter, Depends, Path, Query, Response, status
 from app.core.config import settings
 from app.core.exceptions import NotFound
 from app.core.rate_limit import limiter
-from app.routers.deps import AuthUser, DbSession
-from app.services.session_service import CurrentUser
+from app.modules.accounts.deps import AuthUser, DbSession
+from app.modules.accounts.services.session_service import CurrentUser
 from app.modules.weather.schemas import LocationCreate, LocationOut, SimulationConfig
 from app.modules.weather.services import forecast as fc
 from app.modules.weather.services import gdacs, geocoding, hazards, imd, locations, simulation

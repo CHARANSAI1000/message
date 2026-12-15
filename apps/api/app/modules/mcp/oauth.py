@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import User
+from app.modules.accounts.models.user import User
 from app.modules.admin import audit
 from app.modules.mcp.models import McpAuthCode, McpClient, McpGrant, McpToken
 

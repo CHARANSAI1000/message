@@ -8,7 +8,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.core.orm import Base
 
 PLATFORMS = ("android", "ios", "web")
 COMMAND_KINDS = ("locate", "ring", "stop_ring", "lost_mode", "wipe")

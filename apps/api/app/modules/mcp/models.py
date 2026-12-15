@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, LargeBinary, SmallInteger, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.core.orm import Base
 
 TOKEN_KINDS = ("access", "refresh")
 RING_STATUSES = ("pending", "approved", "denied")

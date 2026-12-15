@@ -3,7 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 
 from app.core.database import engine
-from app.models import Base
+from app.all_models import Base  # registers every table (needed for autogenerate and checks)
 
 config = context.config
 target_metadata = Base.metadata

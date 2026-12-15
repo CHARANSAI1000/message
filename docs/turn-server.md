@@ -15,7 +15,7 @@ Phone (mobile data) ──► our coturn (public IP) ◄── Laptop (Wi-Fi)
 | Piece | Where |
 |---|---|
 | Relay server | production: `infra/oracle/docker-compose.yml` service `turn` (coturn 4.6.3); local: `scripts/local-services.sh`. Config `infra/turn/turnserver.conf` |
-| Credentials | Backend `app/services/call_service.py` → `GET /api/v1/calls/ice-servers` |
+| Credentials | Backend `app/modules/messenger/services/call_service.py` → `GET /api/v1/calls/ice-servers` |
 | Shared secret | `TURN_SHARED_SECRET` — **same value** in the backend and coturn; never sent to browsers |
 | Relay addresses | Backend `TURN_SERVERS` |
 

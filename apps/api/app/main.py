@@ -14,8 +14,9 @@ from app.core.database import engine, run_exclusive, run_migrations
 from app.core.exceptions import register_exception_handlers
 from app.core.middleware import LoadShedMiddleware, PublicDataCompression, SecurityMiddleware
 from app.core.realtime import hub
-from app.routers import all_routers
-from app.services.maintenance_service import cleanup_expired
+import app.all_models  # noqa: F401  (register every table before the app starts)
+from app.routes import all_routers
+from app.maintenance import cleanup_expired
 
 CLEANUP_LOCK_ID = 727_002
 

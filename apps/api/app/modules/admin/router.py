@@ -14,8 +14,8 @@ from app.core.exceptions import Forbidden
 from app.core.rate_limit import limiter
 from app.core.security import client_ip
 from app.modules.admin import features, service
-from app.routers.deps import AuthUser, DbSession
-from app.services.session_service import CurrentUser
+from app.modules.accounts.deps import AuthUser, DbSession
+from app.modules.accounts.services.session_service import CurrentUser
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 public = APIRouter(prefix="/api/v1/platform", tags=["platform"])

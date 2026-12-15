@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import Conflict, NotFound
-from app.models.user import User
+from app.modules.accounts.models.user import User
 from app.modules.weather.models import MAX_LOCATIONS_PER_USER, WeatherLocation
 from app.modules.weather.schemas import LocationCreate
 

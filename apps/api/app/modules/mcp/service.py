@@ -14,7 +14,7 @@ from app.modules.devices.models import Device
 from app.modules.mcp import tools
 from app.modules.mcp.models import McpClient, McpGrant, McpRingRequest, McpToolSetting
 from app.modules.mcp.oauth import SCOPES
-from app.services.session_service import CurrentUser
+from app.modules.accounts.services.session_service import CurrentUser
 
 
 def _now() -> datetime:

@@ -24,7 +24,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import Conflict, InvalidInput, NotFound
-from app.models import User
+from app.modules.accounts.models.user import User
 from app.modules.admin import audit
 from app.modules.admin.models import AuditEntry
 from app.modules.devices import crypto
@@ -33,8 +33,8 @@ from app.modules.devices.models import Device, DeviceLocation
 from app.modules.support import device_actions, emails
 from app.modules.support.models import ACTIVE, SupportCase
 from app.modules.support.schemas import CaseIn
-from app.services import otp_service
-from app.services.session_service import CurrentUser
+from app.modules.accounts.services import otp_service
+from app.modules.accounts.services.session_service import CurrentUser
 
 CASE_LIFETIME = timedelta(days=7)
 CASE_RETENTION = timedelta(days=30)

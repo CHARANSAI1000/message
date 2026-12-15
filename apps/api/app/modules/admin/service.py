@@ -12,12 +12,14 @@ from app.core.config import settings
 from app.core.exceptions import Forbidden, InvalidInput, NotFound
 from app.core.realtime import hub
 from app.core.security import hash_password
-from app.models import AuthSession, Message, User
+from app.modules.accounts.models.auth_session import AuthSession
+from app.modules.messenger.models.message import Message
+from app.modules.accounts.models.user import User
 from app.modules.admin import audit, features, totp
 from app.modules.admin.models import AuditEntry
 from app.modules.devices import crypto
 from app.modules.devices.models import Device
-from app.services.session_service import CurrentUser
+from app.modules.accounts.services.session_service import CurrentUser
 
 log = logging.getLogger(__name__)
 

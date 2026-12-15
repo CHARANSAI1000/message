@@ -29,7 +29,7 @@ from app.core.security import client_ip
 from app.modules.admin import features
 from app.modules.admin.router import Admin
 from app.modules.mcp import oauth, protocol, service
-from app.routers.deps import AuthUser, DbSession
+from app.modules.accounts.deps import AuthUser, DbSession
 
 router = APIRouter(tags=["mcp"])
 

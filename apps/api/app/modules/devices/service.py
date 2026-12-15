@@ -23,15 +23,17 @@ from app.core.config import settings
 from app.core.exceptions import Conflict, Forbidden, InvalidInput, NotFound
 from app.core.realtime import hub
 from app.core.security import verify_password
-from app.models import AuthSession, User
+from app.modules.accounts.models.auth_session import AuthSession
+from app.modules.accounts.models.user import User
 from app.modules.devices import crypto
 from app.modules.devices.models import Device, DeviceCommand, DeviceLocation
 from app.modules.devices.schemas import (
     CommandOut, DeviceDetailOut, DeviceOut, DeviceSelfIn, HeartbeatIn, LocationIn, LocationOut, PendingCommand,
     SelfStateOut,
 )
-from app.services import fcm_service, otp_service, push_service
-from app.services.session_service import CurrentUser
+from app.modules.notifications.services import fcm_service, push_service
+from app.modules.accounts.services import otp_service
+from app.modules.accounts.services.session_service import CurrentUser
 
 log = logging.getLogger(__name__)
 

@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.modules.devices.schemas import CleanStr
-from app.schemas.auth import Email
+from app.modules.accounts.schemas.auth import Email
 
 Token = Field(min_length=20, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 

@@ -20,12 +20,12 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import Conflict, NotFound
 from app.core.realtime import hub
-from app.models import AuthSession
+from app.modules.accounts.models.auth_session import AuthSession
 from app.modules.devices import service as devices_service
 from app.modules.devices.models import Device, DeviceCommand, DeviceLocation
 from app.modules.support.models import SupportCase
-from app.services import fcm_service, push_service
-from app.services.session_service import CurrentUser
+from app.modules.notifications.services import fcm_service, push_service
+from app.modules.accounts.services.session_service import CurrentUser
 
 
 def _owner_stand_in(case: SupportCase) -> CurrentUser:

@@ -25,7 +25,7 @@ from app.modules.support.models import STATUSES
 from app.modules.support.schemas import (
     CaseIn, CaseRefIn, CheckIn, DeviceChoiceIn, EraseIn, LostModeIn, RingIn, TokenIn, VerifyCodeIn,
 )
-from app.routers.deps import DbSession
+from app.modules.accounts.deps import DbSession
 
 router = APIRouter(prefix="/api/v1/support", tags=["support"])
 
