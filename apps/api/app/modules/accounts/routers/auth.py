@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
+from app.core import runtime_config as rc
 from app.core.exceptions import InvalidInput
 from app.core.rate_limit import limiter
 from app.core.security import client_ip
@@ -77,8 +78,8 @@ def _limit_code_checks(request: Request, email: str) -> None:
 # ---------------------------------------------------------------- public
 @router.get("/config", response_model=AuthConfig)
 def config() -> AuthConfig:
-    return AuthConfig(google=bool(settings.google_client_id), email_codes=True,
-                      push_public_key=settings.vapid_public_key if settings.push_enabled else None)
+    return AuthConfig(google=bool(rc.get("signin.google_client_id")), email_codes=True,
+                      push_public_key=rc.get("push.vapid_public_key") if rc.push_enabled() else None)
 
 
 @router.post("/register", response_model=PendingVerification, status_code=status.HTTP_202_ACCEPTED)

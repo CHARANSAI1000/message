@@ -28,7 +28,7 @@ from app.core.rate_limit import limiter
 from app.core.security import client_ip
 from app.modules.admin import features
 from app.modules.admin.router import Admin
-from app.modules.mcp import oauth, protocol, service
+from app.modules.mcp import oauth, outside_router, protocol, service
 from app.modules.accounts.deps import AuthUser, DbSession
 
 router = APIRouter(tags=["mcp"])
@@ -388,3 +388,7 @@ def admin_revoke_client(client_id: str, request: Request, admin: Admin, db: DbSe
     limiter.hit(f"admin-write:{admin.id}", limit=120, window_seconds=600)
     return {"grants_revoked": service.revoke_client(db, admin, client_id[:100], client_ip(request))}
 
+
+
+# Outside MCP servers (admin): list, add, edit, remove, test, enable, allow tools.
+router.include_router(outside_router.router)

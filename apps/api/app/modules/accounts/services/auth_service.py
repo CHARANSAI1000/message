@@ -15,6 +15,7 @@ from app.core.security import hash_password, needs_rehash, verify_password
 from app.modules.accounts.models.auth_session import AuthSession
 from app.modules.accounts.models.user import User
 from app.modules.accounts.services import otp_service, session_service
+from app.modules.accounts.services.password_policy import check_new_password
 from app.modules.accounts.services.google_service import GoogleIdentity
 from app.modules.accounts.services.session_service import CurrentUser
 
@@ -45,6 +46,7 @@ def _by_email(db: Session, email: str) -> User | None:
 # ---------------------------------------------------------------- email + password
 def register(db: Session, email: str, username: str, password: str) -> str:
     """Create an unverified account and email a verification code. Returns the email."""
+    password = check_new_password(password, username)
     existing = _by_email(db, email)
     if existing is not None and existing.email_verified_at is not None:
         raise Conflict("An account with this email already exists. Sign in instead.", code="email_taken")
@@ -121,8 +123,7 @@ def reset_password(db: Session, email: str, code: str, new_password: str, user_a
     user = _by_email(db, email)
     if user is None:
         raise InvalidInput("That code is incorrect or has expired. Request a new one.", code="invalid_code")
-    if user.username in new_password.lower():
-        raise InvalidInput("Password must not contain your username")
+    new_password = check_new_password(new_password, user.username)
     user.password_hash = hash_password(new_password)
     user.email_verified_at = user.email_verified_at or _now()
     gone = db.scalars(delete(AuthSession).where(AuthSession.user_id == user.id)  # sign out everywhere else
@@ -175,14 +176,13 @@ def logout(db: Session, current: CurrentUser) -> None:
 
 
 def change_password(db: Session, current: CurrentUser, current_password: str, new_password: str) -> None:
-    if current.username in new_password.lower():
-        raise InvalidInput("Password must not contain your username")
     user = db.get_one(User, current.id)
     if user.password_hash is None:
         raise InvalidInput("Your account has no password yet. Use “Forgot password” on the sign-in page to set one.",
                            code="no_password")
     if not verify_password(user.password_hash, current_password):
         raise Forbidden("Current password is incorrect")
+    new_password = check_new_password(new_password, user.username)
     user.password_hash = hash_password(new_password)
     session_service.revoke_others(db, current.id, current.session_id)  # sign out every other device
     db.commit()

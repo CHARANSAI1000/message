@@ -19,7 +19,7 @@ from fastapi import APIRouter, Query, Request, status
 from app.core.exceptions import InvalidInput
 from app.core.rate_limit import limiter
 from app.core.security import client_ip
-from app.modules.admin.router import Admin
+from app.modules.admin.router import Admin, FreshAdmin
 from app.modules.support import service
 from app.modules.support.models import STATUSES
 from app.modules.support.schemas import (
@@ -116,13 +116,13 @@ def choose_device(case_id: UUID, body: DeviceChoiceIn, request: Request, admin: 
 
 
 @router.post("/admin/cases/{case_id}/verify")
-def verify(case_id: UUID, request: Request, admin: Admin, db: DbSession) -> dict:
+def verify(case_id: UUID, request: Request, admin: FreshAdmin, db: DbSession) -> dict:
     _write(admin)
     return service.mark_verified(db, admin, case_id, client_ip(request))
 
 
 @router.post("/admin/cases/{case_id}/lost-mode")
-def lost_mode(case_id: UUID, body: LostModeIn, request: Request, admin: Admin, db: DbSession) -> dict:
+def lost_mode(case_id: UUID, body: LostModeIn, request: Request, admin: FreshAdmin, db: DbSession) -> dict:
     _write(admin)
     limiter.hit(f"support-act:{case_id}", limit=20, window_seconds=HOUR)
     return service.lost_mode(db, admin, case_id, body.enabled, body.message, body.contact, client_ip(request))
@@ -136,14 +136,14 @@ def ring(case_id: UUID, body: RingIn, request: Request, admin: Admin, db: DbSess
 
 
 @router.post("/admin/cases/{case_id}/erase")
-def erase(case_id: UUID, body: EraseIn, request: Request, admin: Admin, db: DbSession) -> dict:
+def erase(case_id: UUID, body: EraseIn, request: Request, admin: FreshAdmin, db: DbSession) -> dict:
     _write(admin)
     limiter.hit(f"support-act:{case_id}", limit=20, window_seconds=HOUR)
     return service.erase(db, admin, case_id, client_ip(request))
 
 
 @router.post("/admin/cases/{case_id}/location-link")
-def location_link(case_id: UUID, request: Request, admin: Admin, db: DbSession) -> dict:
+def location_link(case_id: UUID, request: Request, admin: FreshAdmin, db: DbSession) -> dict:
     _write(admin)
     limiter.hit(f"support-link:{case_id}", limit=5, window_seconds=DAY)
     return service.send_location_link(db, admin, case_id, client_ip(request))

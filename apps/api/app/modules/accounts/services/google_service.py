@@ -14,6 +14,7 @@ import jwt
 from jwt import PyJWKClient
 
 from app.core.config import settings
+from app.core import runtime_config as rc
 from app.core.exceptions import InvalidInput, Unauthorized
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -31,10 +32,10 @@ class GoogleIdentity:
 
 
 def authorization_url(redirect_uri: str, state: str, nonce: str) -> str:
-    if not settings.google_client_id:
+    if not rc.get("signin.google_client_id"):
         raise InvalidInput("Google sign-in is not configured")
     return GOOGLE_AUTH_URL + "?" + urlencode({
-        "client_id": settings.google_client_id,
+        "client_id": rc.get("signin.google_client_id"),
         "redirect_uri": redirect_uri,
         "response_type": "id_token",
         "scope": "openid email profile",
@@ -45,12 +46,12 @@ def authorization_url(redirect_uri: str, state: str, nonce: str) -> str:
 
 
 def verify_id_token(credential: str, nonce: str) -> GoogleIdentity:
-    if not settings.google_client_id:
+    if not rc.get("signin.google_client_id"):
         raise InvalidInput("Google sign-in is not configured")
     try:
         key = _jwks.get_signing_key_from_jwt(credential)
         claims = jwt.decode(
-            credential, key.key, algorithms=["RS256"], audience=settings.google_client_id,
+            credential, key.key, algorithms=["RS256"], audience=rc.get("signin.google_client_id"),
             issuer=GOOGLE_ISSUERS, options={"require": ["exp", "iat", "sub", "aud", "iss", "nonce"]}, leeway=30,
         )
     except jwt.PyJWTError as exc:

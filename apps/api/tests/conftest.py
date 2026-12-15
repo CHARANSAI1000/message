@@ -16,6 +16,7 @@ os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "")
 os.environ["GLOBAL_RATE_LIMIT_PER_MINUTE"] = "0"  # tests make many requests from one IP
 os.environ["ADMIN_EMAIL"] = ""  # admin tests set it explicitly
 os.environ["ADMIN_PASSWORD"] = ""
+os.environ["ADMIN_REQUIRE_TWO_STEP"] = "true"  # legacy admin tests exercise the production-required flow
 os.environ["DEV_PRINT_EMAIL_CODES"] = "false"
 for _var in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "TURN_URLS", "CLOUDFLARE_TURN_KEY_ID", "BREVO_API_KEY", "FCM_SERVICE_ACCOUNT_JSON"):
     os.environ[_var] = ""  # tests never use real local secrets
@@ -60,7 +61,9 @@ def _app():
 
 @pytest.fixture(autouse=True)
 def clean(_app):
-    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    # Only tables that exist (a model added in parallel work may not have its migration yet).
+    existing = {r[0] for r in sql("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables if t.name in existing)
     sql(f"TRUNCATE {tables} CASCADE")
     limiter.reset()
     cache.clear()

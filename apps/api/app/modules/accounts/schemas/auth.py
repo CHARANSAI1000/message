@@ -2,33 +2,36 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
 from app.core.validation import normalize_email, normalize_username
+from app.modules.accounts.services.password_policy import normalize_password
 
 Username = Annotated[str, Field(min_length=3, max_length=32), AfterValidator(normalize_username)]
 Email = Annotated[str, Field(min_length=5, max_length=254), AfterValidator(normalize_email)]
-NewPassword = Annotated[str, Field(min_length=12, max_length=128)]
+def _new_password(value: str) -> str:
+    normalized = normalize_password(value)
+    if len(normalized) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    if not any(c.isupper() for c in normalized):
+        raise ValueError("Password must include an uppercase letter")
+    if not any(c.islower() for c in normalized):
+        raise ValueError("Password must include a lowercase letter")
+    if not any(c.isdigit() for c in normalized):
+        raise ValueError("Password must include a number")
+    if not any(not c.isalnum() and not c.isspace() for c in normalized):
+        raise ValueError("Password must include a symbol")
+    return normalized
+
+
+NewPassword = Annotated[str, Field(max_length=128), AfterValidator(_new_password)]
 Code = Annotated[str, Field(min_length=6, max_length=6, pattern=r"^\d{6}$")]
-
-
-def _check_password(password: str, username: str = "") -> str:
-    if username and username in password.lower():
-        raise ValueError("Password must not contain your username")
-    if len(set(password)) < 6:
-        raise ValueError("Password is too repetitive")
-    return password
 
 
 class Registration(BaseModel):
     email: Email
     username: Username
     password: NewPassword
-
-    @field_validator("password")
-    @classmethod
-    def strong_enough(cls, value: str, info: ValidationInfo) -> str:
-        return _check_password(value, (info.data or {}).get("username", ""))
 
 
 class Login(BaseModel):
@@ -56,11 +59,6 @@ class PasswordResetIn(BaseModel):
     email: Email
     code: Code
     new_password: NewPassword
-
-    @field_validator("new_password")
-    @classmethod
-    def strong_enough(cls, value: str) -> str:
-        return _check_password(value)
 
 
 class GoogleIn(BaseModel):

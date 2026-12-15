@@ -37,6 +37,8 @@ services:
         sync: false # your email: that account becomes the platform admin
       - key: ADMIN_PASSWORD
         sync: false # only used if that account doesn't exist yet on this new database
+      - key: ADMIN_REQUIRE_TWO_STEP
+        value: "true" # keep authenticator sign-in required on the production admin
       # Render's free tier blocks outbound SMTP, so email goes through Brevo's HTTPS API.
       - key: EMAIL_PROVIDER
         value: brevo

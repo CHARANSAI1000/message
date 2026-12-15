@@ -88,10 +88,23 @@ def start_two_step(db: Session, admin: CurrentUser) -> dict:
     user = db.get_one(User, admin.id)
     if user.totp_enabled_at is not None:
         raise InvalidInput("Two-step sign-in is already set up.", code="totp_exists")
-    secret = totp.new_secret()
+    secret = totp.new_secret()  # a fresh key every time setup starts (an earlier, unconfirmed key stops working)
     user.totp_nonce, user.totp_secret_enc = crypto.encrypt(user.id, {"s": secret})
     db.commit()
-    return {"secret": secret, "uri": totp.provisioning_uri(secret, user.email or user.username)}
+    uri = totp.provisioning_uri(secret, user.email or user.username)
+    return {"secret": secret, "uri": uri, "qr": _qr_data_uri(uri)}
+
+
+def _qr_data_uri(text: str) -> str:
+    """QR code as an inline SVG image, made on our server (the key never goes to an outside service)."""
+    import base64
+    import io
+
+    import segno
+
+    buf = io.BytesIO()
+    segno.make(text, error="m").save(buf, kind="svg", scale=6, border=2, dark="#000000", light="#ffffff")
+    return "data:image/svg+xml;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 def confirm_two_step(db: Session, admin: CurrentUser, code: str, ip: str) -> None:

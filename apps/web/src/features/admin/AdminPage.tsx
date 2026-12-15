@@ -1,7 +1,8 @@
-import { KeyRound, LogOut, Search, ShieldCheck, ToggleLeft, UserX, Users, ScrollText, LifeBuoy, Plug } from 'lucide-react';
+import { KeyRound, LogOut, Search, ShieldCheck, ToggleLeft, UserX, Users, ScrollText, LifeBuoy, Plug, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../../shared/api/client';
-import { adminApi, type AdminUser, type AuditPage, type FeatureRow, type UsersPage } from './api';
+import { adminApi, type AdminSecurityStatus, type AdminUser, type AuditPage, type FeatureRow, type UsersPage } from './api';
+import { IntegrationsSection } from './IntegrationsSection';
 import { Alert } from '../../shared/ui/Alert';
 import { Modal } from '../../shared/ui/Modal';
 import { Toggle } from '../../shared/ui/Toggle';
@@ -9,20 +10,22 @@ import { McpPanel } from '../mcp/admin/McpPanel';
 import { SupportCasesPanel } from '../support/admin/SupportCasesPanel';
 import { errorText } from '../../shared/lib/format';
 
-type Section = 'features' | 'users' | 'support' | 'mcp' | 'audit';
+type Section = 'features' | 'integrations' | 'users' | 'support' | 'mcp' | 'audit' | 'security';
 const SECTIONS: { id: Section; label: string; Icon: typeof Users }[] = [
   { id: 'features', label: 'Features', Icon: ToggleLeft },
+  { id: 'integrations', label: 'Integrations', Icon: SlidersHorizontal },
   { id: 'users', label: 'Users', Icon: Users },
   { id: 'support', label: 'Support cases', Icon: LifeBuoy },
   { id: 'mcp', label: 'MCP server', Icon: Plug },
   { id: 'audit', label: 'Audit log', Icon: ScrollText },
+  { id: 'security', label: 'Security', Icon: ShieldCheck },
 ];
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
 
-/** Admin console. Opens only after a code from the admin's authenticator app (each session, every 12 h). */
+/** Admin console. Each session needs an authenticator code, or the password when two-step is off. */
 export function AdminPage() {
-  const [gate, setGate] = useState<{ enabled: boolean; verified: boolean } | null>(null);
+  const [gate, setGate] = useState<AdminSecurityStatus | null>(null);
   const [error, setError] = useState('');
   const [section, setSection] = useState<Section>('features');
 
@@ -33,7 +36,9 @@ export function AdminPage() {
 
   if (error) return <div className="admin"><Alert kind="error">{error}</Alert></div>;
   if (!gate) return <div className="module-loading"><div className="spinner" role="status" aria-label="Loading" /></div>;
-  if (!gate.verified) return <div className="admin"><TwoStepGate enabled={gate.enabled} onDone={refreshGate} /></div>;
+  if (!gate.verified) return <div className="admin">{gate.password_unlock
+    ? <PasswordUnlockGate onDone={refreshGate} />
+    : <TwoStepGate enabled={gate.enabled} canSetup={gate.can_setup} onDone={refreshGate} />}</div>;
 
   return (
     <div className="admin">
@@ -52,18 +57,20 @@ export function AdminPage() {
       </nav>
       <section className="admin-body">
         {section === 'features' && <FeaturesSection />}
+        {section === 'integrations' && <IntegrationsSection />}
         {section === 'users' && <UsersSection />}
         {section === 'support' && <SupportCasesPanel />}
         {section === 'mcp' && <McpPanel />}
         {section === 'audit' && <AuditSection />}
+        {section === 'security' && <SecuritySection status={gate} onChanged={refreshGate} />}
       </section>
     </div>
   );
 }
 
 // ---------------------------------------------------------------- authenticator gate
-function TwoStepGate({ enabled, onDone }: { enabled: boolean; onDone: () => void }) {
-  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+function TwoStepGate({ enabled, canSetup, onDone }: { enabled: boolean; canSetup: boolean; onDone: () => void }) {
+  const [setup, setSetup] = useState<{ secret: string; uri: string; qr: string } | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -90,7 +97,7 @@ function TwoStepGate({ enabled, onDone }: { enabled: boolean; onDone: () => void
           <p className="small text-3">The admin console needs a code from an authenticator app</p></div>
       </div>
       <div className="card-body">
-        {!enabled && !setup && (
+        {!enabled && canSetup && !setup && (
           <>
             <p className="text-2">Install an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…). Then add this account to it. This protects the platform even if your password leaks.</p>
             <div><button className="btn btn-primary" onClick={() => void start()}><KeyRound size={16} /> Start setup</button></div>
@@ -98,9 +105,11 @@ function TwoStepGate({ enabled, onDone }: { enabled: boolean; onDone: () => void
         )}
         {setup && (
           <>
-            <p className="text-2">In your authenticator app choose <strong>Add account → Enter a setup key</strong> and type this key (time-based):</p>
+            <p className="text-2">Scan this QR code with your authenticator app, then enter the 6-digit code it shows.</p>
+            <img className="admin-qr" src={setup.qr} alt="Authenticator setup QR code" />
+            <p className="text-2">If you can’t scan it, enter this setup key manually:</p>
             <code className="admin-secret" aria-label="Setup key">{grouped}</code>
-            <p className="hint">On a phone you can also <a href={setup.uri}>open it in your authenticator app</a>. The key is shown only once — don't share it or screenshot it.</p>
+            <p className="hint">This key is shown only during setup. Keep it private.</p>
           </>
         )}
         {(enabled || setup) && (
@@ -114,6 +123,84 @@ function TwoStepGate({ enabled, onDone }: { enabled: boolean; onDone: () => void
       </div>
     </div>
   );
+}
+
+function PasswordUnlockGate({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError('');
+    try { await adminApi.unlockPassword(password); onDone(); }
+    catch (err) { setError(errorText(err)); setPassword(''); }
+    finally { setBusy(false); }
+  };
+  return <div className="card admin-gate"><div className="card-header"><span className="card-icon"><KeyRound size={18} /></span>
+    <div><h2>Unlock admin console</h2><p className="small text-3">Two-step sign-in is off. Confirm with your account password.</p></div></div>
+    <div className="card-body"><form className="stack" onSubmit={(e) => void submit(e)}>
+      <input className="input" type="password" autoComplete="current-password" value={password}
+        onChange={(e) => setPassword(e.target.value)} aria-label="Account password" required />
+      <button className="btn btn-primary" disabled={busy || !password}>{busy ? 'Checking…' : 'Unlock'}</button>
+    </form>{error && <Alert kind="error">{error}</Alert>}</div></div>;
+}
+
+function SecuritySection({ status, onChanged }: { status: AdminSecurityStatus; onChanged: () => void }) {
+  const [setup, setSetup] = useState<{ secret: string; uri: string; qr: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [disableOpen, setDisableOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const beginSetup = async () => {
+    setError(''); setNotice('');
+    try { setSetup(await adminApi.twoStepSetup()); } catch (e) { setError(errorText(e)); }
+  };
+  const enable = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError('');
+    try { await adminApi.twoStepVerify(code); setSetup(null); setCode(''); setNotice('Two-step sign-in is on.'); onChanged(); }
+    catch (e) { setError(errorText(e)); setCode(''); }
+    finally { setBusy(false); }
+  };
+  const disable = async () => {
+    setBusy(true); setError('');
+    try { await adminApi.twoStepDisable(code); setDisableOpen(false); setCode(''); setSetup(null); setNotice('Two-step sign-in is off.'); onChanged(); }
+    catch (e) { setError(errorText(e)); setCode(''); }
+    finally { setBusy(false); }
+  };
+
+  const grouped = setup?.secret.replace(/(.{4})/g, '$1 ').trim();
+  return <div className="card"><div className="card-body">
+    <h2>Admin sign-in</h2>
+    <p className="text-2">Two-step sign-in is {status.enabled ? 'on' : 'off'}. {status.two_step_required
+      ? 'The server requires it, so it can’t be turned off here.'
+      : 'When it is off, the admin console unlocks with your account password.'}</p>
+    <p className="hint">The console locks after {status.idle_minutes} minutes of inactivity. Unlocks and security changes are audited and emailed to the admin.</p>
+    {error && <Alert kind="error">{error}</Alert>}{notice && <Alert kind="success">{notice}</Alert>}
+    {status.enabled ? <Toggle label="Two-step sign-in" hint="Require a current authenticator code to unlock the console."
+      checked={status.enabled} disabled={status.two_step_required} onChange={() => setDisableOpen(true)} />
+      : <Toggle label="Two-step sign-in" hint={status.two_step_required ? 'Required by server configuration.' : 'Use an authenticator app in addition to your password.'}
+        checked={false} disabled={status.two_step_required || !status.can_setup || !!setup} onChange={(v) => { if (v) void beginSetup(); }} />}
+    {setup && <div className="admin-security-setup">
+      <p className="text-2">Scan this QR code with Google Authenticator or another authenticator app. Enter the 6-digit code to turn two-step sign-in on.</p>
+      <img className="admin-qr" src={setup.qr} alt="Authenticator setup QR code" />
+      <p className="text-2">Manual setup key:</p><code className="admin-secret">{grouped}</code>
+      <form className="row admin-code" onSubmit={(e) => void enable(e)}>
+        <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code"
+          value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-label="Authenticator code" />
+        <button className="btn btn-primary" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Turn on'}</button>
+        <button type="button" className="btn btn-ghost" onClick={() => { setSetup(null); setCode(''); }}>Cancel</button>
+      </form>
+    </div>}
+  </div>
+  {disableOpen && <Modal title="Turn off two-step sign-in?" icon={<ShieldCheck size={18} />} onClose={() => { setDisableOpen(false); setCode(''); }} footer={<>
+    <button className="btn btn-ghost" onClick={() => { setDisableOpen(false); setCode(''); }}>Cancel</button>
+    <button className="btn btn-danger" disabled={busy || code.length !== 6} onClick={() => void disable()}>{busy ? 'Checking…' : 'Turn off'}</button>
+  </>}><p className="text-2">Enter the current 6-digit authenticator code to turn it off. The console will use your account password next time it locks.</p>
+    <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code"
+      value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-label="Current authenticator code" />
+    {error && <Alert kind="error">{error}</Alert>}</Modal>}
+  </div>;
 }
 
 // ---------------------------------------------------------------- features
@@ -242,6 +329,7 @@ function SuspendModal({ user, onClose, onConfirm }: { user: AdminUser; onClose: 
 const ACTION_LABEL: Record<string, string> = {
   'admin.created': 'Admin account created', 'admin.granted': 'Admin rights granted', 'admin.revoked': 'Admin rights removed',
   'admin.two_step_enabled': 'Admin two-step sign-in set up', 'admin.signed_in': 'Admin opened the console',
+  'admin.two_step_disabled': 'Admin two-step sign-in turned off',
   'feature.on': 'Feature turned on', 'feature.off': 'Feature turned off',
   'user.suspended': 'User suspended', 'user.unsuspended': 'User unsuspended', 'user.signed_out': 'User signed out everywhere',
 };

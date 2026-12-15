@@ -19,6 +19,7 @@ import jwt
 from sqlalchemy import delete, select
 
 from app.core.config import settings
+from app.core import runtime_config as rc
 from app.core.outbound import https_open
 from app.core.database import SessionLocal
 from app.modules.notifications.models.device_token import DeviceToken
@@ -27,18 +28,19 @@ log = logging.getLogger(__name__)
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 _lock = threading.Lock()
 _token: tuple[str, float] | None = None
-_account: dict | None = None
+_account: tuple[str, dict] | None = None  # (raw config it was parsed from, parsed service account)
 
 
 def _service_account() -> dict | None:
-    global _account
-    raw = settings.fcm_service_account_json.strip()
+    global _account, _token
+    raw = rc.get("push.fcm_service_account_json").strip()
     if not raw:
         return None
-    if _account is None:
+    if _account is None or _account[0] != raw:  # reloaded when the admin changes it in the portal
         text = raw if raw.startswith("{") else base64.b64decode(raw).decode()
-        _account = json.loads(text)
-    return _account
+        _account = (raw, json.loads(text))
+        _token = None  # access token belonged to the previous account
+    return _account[1]
 
 
 def enabled() -> bool:

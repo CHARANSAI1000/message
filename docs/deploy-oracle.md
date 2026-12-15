@@ -69,6 +69,7 @@ Fill in `.env` (the passwords and keys are already generated):
 | `TURN_PUBLIC_IP` | the server's public IP |
 | `ADMIN_EMAIL` | `saimedanki@gmail.com` (you become the admin) |
 | `ADMIN_PASSWORD` | only used if that account doesn't exist yet on this new server — choose a long password |
+| `ADMIN_REQUIRE_TWO_STEP` | `true` (recommended; prevents turning off authenticator sign-in in the portal) |
 | `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` | same Gmail values as your local `apps/api/.env` |
 | `VAPID_*`, `GOOGLE_CLIENT_ID` | optional: copy from your local `apps/api/.env` |
 

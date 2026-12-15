@@ -26,6 +26,23 @@ export type McpClient = {
 };
 export type McpOverview = { enabled: boolean; resource: string; tools: McpTool[]; clients: McpClient[] };
 
+/** Outside MCP servers. Every text that came from the outside server (tool names, descriptions) is untrusted:
+ * render it only as plain text. The credential is write-only: responses never contain it. */
+export type OutsideAuth = 'none' | 'bearer' | 'header';
+export type OutsideTool = { name: string; description: string; allowed: boolean };
+export type OutsideServer = {
+  id: string; name: string; url: string; host: string; auth_type: OutsideAuth; header_name: string | null;
+  has_credential: boolean; credential_last4: string | null; enabled: boolean;
+  last_test_at: string | null; last_test_ok: boolean | null; last_test_error: string | null;
+  tools: OutsideTool[]; created_at: string; created_by: string | null; test_server_name?: string;
+};
+export type OutsideList = { servers: OutsideServer[]; max_servers: number };
+export type OutsideServerInput = {
+  name: string; url: string; auth_type: OutsideAuth; header_name: string | null;
+  /** Empty = keep the saved credential (when editing). */
+  credential: string;
+};
+
 /** OAuth parameters the assistant put in the /oauth/authorize URL (passed through to the server unchanged). */
 export const AUTH_PARAMS = [
   'client_id', 'redirect_uri', 'response_type', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'resource',
@@ -40,6 +57,8 @@ export function authParams(search: string): Record<string, string> {
   }
   return out;
 }
+
+const OUTSIDE = '/api/v1/admin/mcp/outside';
 
 export const mcpApi = {
   authorizeInfo: (params: Record<string, string>) =>
@@ -58,7 +77,40 @@ export const mcpApi = {
     request<McpTool[]>('PUT', `/api/v1/admin/mcp/tools/${encodeURIComponent(name)}`, { enabled }),
   revokeClient: (clientId: string) =>
     request<{ grants_revoked: number }>('POST', `/api/v1/admin/mcp/clients/${encodeURIComponent(clientId)}/revoke`),
+
+  outsideList: () => request<OutsideList>('GET', OUTSIDE),
+  outsideCreate: (input: OutsideServerInput) => request<OutsideServer>('POST', OUTSIDE, input),
+  outsideUpdate: (id: string, input: OutsideServerInput) =>
+    request<OutsideServer>('PATCH', `${OUTSIDE}/${encodeURIComponent(id)}`, input),
+  outsideDelete: (id: string) => request<void>('DELETE', `${OUTSIDE}/${encodeURIComponent(id)}`),
+  outsideTest: (id: string) => request<OutsideServer>('POST', `${OUTSIDE}/${encodeURIComponent(id)}/test`),
+  outsideSetEnabled: (id: string, enabled: boolean) =>
+    request<OutsideServer>('PUT', `${OUTSIDE}/${encodeURIComponent(id)}/enabled`, { enabled }),
+  outsideSetTool: (id: string, name: string, allowed: boolean) =>
+    request<OutsideServer>('PUT', `${OUTSIDE}/${encodeURIComponent(id)}/tools`, { name, allowed }),
 };
+
+/** The address people give an AI assistant to connect to our MCP server. */
+export function mcpServerUrl(origin: string): string {
+  return `${origin.replace(/\/+$/, '')}/mcp`;
+}
+
+/** How an outside server checks who we are, in plain words (never shows the secret). */
+export function describeAuth(s: Pick<OutsideServer, 'auth_type' | 'header_name' | 'has_credential' | 'credential_last4'>): string {
+  if (s.auth_type === 'none') return 'No authentication';
+  const ending = s.credential_last4 ? ` ending in ${s.credential_last4}` : '';
+  if (!s.has_credential) return s.auth_type === 'bearer' ? 'Bearer token (missing)' : `Header ${s.header_name ?? ''} (value missing)`;
+  return s.auth_type === 'bearer' ? `Bearer token${ending}` : `Header ${s.header_name ?? ''}, value${ending}`;
+}
+
+/** Quick client-side check before saving (the server enforces the real rules, including the address check). */
+export function outsideUrlProblem(url: string): string | null {
+  let u: URL;
+  try { u = new URL(url.trim()); } catch { return 'Enter a full address, like https://mcp.example.com/mcp'; }
+  if (u.protocol !== 'https:') return 'Only https:// addresses are allowed.';
+  if (u.username || u.password) return "Don't put a user name or password in the address. Use the credential field.";
+  return null;
+}
 
 /** Only http(s) URLs may be followed after consent (the server already checked it is the registered one). */
 export function safeRedirect(url: string): string | null {

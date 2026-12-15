@@ -5,6 +5,7 @@ test suite rely on it. Each model lives in its own feature module; add new ones 
 """
 
 from app.core.orm import Base
+from app.core.runtime_config import PlatformConfig
 
 # Shared platform modules
 from app.modules.accounts.models.auth_session import AuthSession
@@ -19,20 +20,21 @@ from app.modules.notifications.models.device_token import DeviceToken
 from app.modules.notifications.models.push_subscription import PushSubscription
 
 # Feature modules
-from app.modules.admin.models import AuditEntry, PlatformFeature
+from app.modules.admin.models import AdminPasskey, AdminRecoveryCode, AuditEntry, PlatformFeature
 from app.modules.devices.models import Device, DeviceCommand, DeviceLocation
-from app.modules.mcp.models import McpAuthCode, McpClient, McpGrant, McpRingRequest, McpToken, McpToolSetting
+from app.modules.mcp.models import (McpAuthCode, McpClient, McpGrant, McpOutsideServer, McpRingRequest, McpToken,
+                                   McpToolSetting)
 from app.modules.support.models import SupportCase
 from app.modules.weather.models import WeatherLocation, WeatherSettings
 
 __all__ = [
-    "Base",
+    "Base", "PlatformConfig",
     "AuthSession", "EmailCode", "User",
     "Attachment", "Block", "Contact", "Message", "PublicKey", "message_rev_seq",
     "DeviceToken", "PushSubscription",
-    "AuditEntry", "PlatformFeature",
+    "AdminPasskey", "AdminRecoveryCode", "AuditEntry", "PlatformFeature",
     "Device", "DeviceCommand", "DeviceLocation",
-    "McpAuthCode", "McpClient", "McpGrant", "McpRingRequest", "McpToken", "McpToolSetting",
+    "McpAuthCode", "McpClient", "McpGrant", "McpOutsideServer", "McpRingRequest", "McpToken", "McpToolSetting",
     "SupportCase",
     "WeatherLocation", "WeatherSettings",
 ]

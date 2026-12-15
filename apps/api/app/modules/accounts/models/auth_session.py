@@ -22,3 +22,10 @@ class AuthSession(Base):
     expires_at: Mapped[datetime] = mapped_column(index=True)
     # Set when the admin enters an authenticator code on this session (admin console access).
     admin_verified_at: Mapped[datetime | None]
+    # Admin console lock state for this sign-in: last admin activity (idle lock), last fresh confirmation
+    # (step-up for sensitive actions), and the pending WebAuthn challenge.
+    admin_active_at: Mapped[datetime | None]
+    admin_stepup_at: Mapped[datetime | None]
+    admin_challenge: Mapped[bytes | None] = mapped_column(LargeBinary)
+    admin_challenge_purpose: Mapped[str | None] = mapped_column(Text)
+    admin_challenge_expires_at: Mapped[datetime | None]

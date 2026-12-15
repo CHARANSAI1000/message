@@ -45,6 +45,7 @@ cat .local/render-values.txt
 | `DATA_ENCRYPTION_KEYS`, `DATA_INDEX_KEY` | from `.local/render-values.txt` (encrypt personal data at rest) |
 | `ADMIN_EMAIL` | your email (that account becomes admin) |
 | `ADMIN_PASSWORD` | a long password (creates the admin account on this new database) |
+| `ADMIN_REQUIRE_TWO_STEP` | `true` (recommended; prevents disabling authenticator sign-in in the portal) |
 | `BREVO_API_KEY` | the Brevo key |
 | `SMTP_FROM_EMAIL` | the sender address you verified in Brevo |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | from `.local/render-values.txt` (optional) |

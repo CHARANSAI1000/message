@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.cache import cache
 from app.core.config import settings
+from app.core import runtime_config as rc
 from app.modules.weather import http
 from app.modules.weather.http import UpstreamError
 from app.modules.weather.services import imd
@@ -445,7 +446,7 @@ async def cyclone_overview(lat: float, lon: float) -> dict:
     imd_result, gdacs = await asyncio.gather(imd.get_cyclone_alerts(lat, lon), regional_storms())
     storms = [locate(s, lat, lon) for s in gdacs["storms"]]
     gdacs_summary = {"status": gdacs["status"], "source": SOURCE, "message": gdacs["message"]}
-    imd_usable = bool(settings.imd_api_authorization_header) and imd_result.get("status") in (
+    imd_usable = bool(rc.get("weather.imd_api_authorization_header")) and imd_result.get("status") in (
         "active", "no_active_system_reported")
     imd_has_position = bool(
         (imd_result.get("track") or {}).get("observed")

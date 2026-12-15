@@ -51,6 +51,7 @@ services:
       DATA_INDEX_KEY: ${DATA_INDEX_KEY:?Set DATA_INDEX_KEY}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_REQUIRE_TWO_STEP: ${ADMIN_REQUIRE_TWO_STEP:-false}
       # Our own call relay (same secret as the turn service below)
       TURN_SERVERS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
       TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET}
