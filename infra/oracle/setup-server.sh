@@ -56,7 +56,7 @@ fill TURN_SHARED_SECRET "$(gen 48)"
 fill LOCATION_ENCRYPTION_KEY "$(python3 -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')"
 fill TURN_PRIVATE_IP "$(hostname -I | awk '{print $1}')"
 
-echo "==> 5/6 Daily database backup (03:30, keeps 14 days, in deploy/oracle/backups)"
+echo "==> 5/6 Daily database backup (03:30, keeps 14 days, in infra/oracle/backups)"
 mkdir -p backups && chown "$TARGET_USER" backups
 cat > /etc/cron.d/foryou-backup <<CRON
 30 3 * * * root cd $HERE && docker compose exec -T db pg_dump -U foryou -d foryou -Fc -f /backups/foryou-\$(date +\%F).dump && find $HERE/backups -name 'foryou-*.dump' -mtime +14 -delete

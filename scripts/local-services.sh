@@ -41,7 +41,7 @@ chmod 700 "$LOCAL"
 pg_running() { "$PG_BIN/pg_ctl" -D "$PGDATA" status >/dev/null 2>&1; }
 redis_running() { [[ -f "$LOCAL/redis.pid" ]] && kill -0 "$(cat "$LOCAL/redis.pid")" 2>/dev/null; }
 turn_running() { [[ -f "$LOCAL/turn.pid" ]] && kill -0 "$(cat "$LOCAL/turn.pid")" 2>/dev/null; }
-TURN_SECRET="$(grep -E '^TURN_SHARED_SECRET=' "$ROOT/backend/.env" 2>/dev/null | cut -d= -f2- || true)"
+TURN_SECRET="$(grep -E '^TURN_SHARED_SECRET=' "$ROOT/apps/api/.env" 2>/dev/null | cut -d= -f2- || true)"
 
 ensure_database() {
   local name="$1"
@@ -99,12 +99,12 @@ EOF
 
 start_turn() {
   if [[ -z "$TURN_SERVER_BIN" || -z "$TURN_SECRET" ]]; then
-    echo "TURN relay: skipped (needs coturn installed and TURN_SHARED_SECRET in backend/.env)"
+    echo "TURN relay: skipped (needs coturn installed and TURN_SHARED_SECRET in apps/api/.env)"
     return
   fi
   if turn_running; then echo "TURN relay already running on port 3478"; return; fi
   # DEVELOPMENT config: relays inside the local network are allowed (phones on your Wi-Fi, two browsers
-  # on this Mac). Production uses turn/turnserver.conf, which forbids relaying into private networks.
+  # on this Mac). Production uses infra/turn/turnserver.conf, which forbids relaying into private networks.
   umask 077
   cat > "$LOCAL/turnserver.conf" <<TURNCONF
 listening-port=3478

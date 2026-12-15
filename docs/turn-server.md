@@ -14,7 +14,7 @@ Phone (mobile data) ──► our coturn (public IP) ◄── Laptop (Wi-Fi)
 
 | Piece | Where |
 |---|---|
-| Relay server | `docker-compose.yml` service `turn` (coturn 4.6.3), config `turn/turnserver.conf` |
+| Relay server | production: `infra/oracle/docker-compose.yml` service `turn` (coturn 4.6.3); local: `scripts/local-services.sh`. Config `infra/turn/turnserver.conf` |
 | Credentials | Backend `app/services/call_service.py` → `GET /api/v1/calls/ice-servers` |
 | Shared secret | `TURN_SHARED_SECRET` — **same value** in the backend and coturn; never sent to browsers |
 | Relay addresses | Backend `TURN_SERVERS` |
@@ -26,8 +26,8 @@ Credential format (coturn "TURN REST API", `use-auth-secret`):
 
 ```bash
 brew install coturn            # once
-make turn-secret               # once: paste TURN_SHARED_SECRET=… into backend/.env
-# backend/.env also: TURN_SERVERS=turn:<your LAN IP>:3478?transport=udp,turn:<your LAN IP>:3478?transport=tcp
+make turn-secret               # once: paste TURN_SHARED_SECRET=… into apps/api/.env
+# apps/api/.env also: TURN_SERVERS=turn:<your LAN IP>:3478?transport=udp,turn:<your LAN IP>:3478?transport=tcp
 make db                        # starts PostgreSQL, Redis and the relay (scripts/local-services.sh)
 ```
 
@@ -42,7 +42,7 @@ your Wi-Fi can test it). It can't help a phone on **mobile data** — that needs
 3. **Firewall** (provider panel and `ufw`): allow
    - `3478/udp`, `3478/tcp` — TURN
    - `5349/tcp` — TURN over TLS (for networks that only allow HTTPS-like traffic)
-   - `49160-49400/udp` — relay ports (must match `min-port`/`max-port` in `turn/turnserver.conf`)
+   - `49160-49400/udp` — relay ports (must match `min-port`/`max-port` in `infra/turn/turnserver.conf`)
    - nothing else except SSH.
 4. **TLS certificate** (free, Let's Encrypt):
    ```bash
@@ -51,14 +51,14 @@ your Wi-Fi can test it). It can't help a phone on **mobile data** — that needs
    sudo cp /etc/letsencrypt/live/turn.<your-domain>/{fullchain,privkey}.pem /opt/foryou/turn/certs/
    ```
    Renew every ~60 days (certbot timer) and copy again, then `docker compose restart turn`.
-5. **Install Docker**, copy this repository (or just `docker-compose.yml` + `turn/`), and set in `.env`:
+5. **Install Docker**, copy this repository (or just `docker-compose.yml` + `infra/turn/`), and set in `.env`:
    ```
    TURN_SHARED_SECRET=<from make turn-secret>
    TURN_REALM=turn.<your-domain>
    TURN_PUBLIC_IP=<VPS public IPv4>
    TURN_CERT_DIR=/opt/foryou/turn/certs
    ```
-6. **Start it:** `docker compose --profile turn up -d turn` → `docker compose logs -f turn`
+6. **Start it:** it starts with the rest of the platform (`infra/oracle/deploy.sh`) → `docker compose logs -f turn`
 7. **Backend** (wherever it runs) `.env`:
    ```
    TURN_SHARED_SECRET=<same secret>

@@ -1,4 +1,4 @@
-/** Shapes returned by the FastAPI backend (mirrors backend/app/schemas). */
+/** Shapes returned by the FastAPI backend (mirrors apps/api/app/schemas). */
 
 export type Me = {
   id: string;

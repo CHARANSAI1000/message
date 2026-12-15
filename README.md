@@ -54,7 +54,7 @@ make stop        # stop containers (data kept)
 make clean       # stop and DELETE the database volume
 ```
 
-Ports clash with another project? Change `DB_PORT` / `APP_PORT` in `.env` (and the port in `backend/.env`'s `DATABASE_URL`).
+Ports clash with another project? Change `DB_PORT` / `APP_PORT` in `.env` (and the port in `apps/api/.env`'s `DATABASE_URL`).
 
 ## Tests
 
@@ -67,7 +67,7 @@ CI (`.github/workflows/ci.yml`) runs both suites, plus `alembic check`, `pip-aud
 ## Project layout
 
 ```
-backend/
+apps/api/
   app/
     main.py               app factory: middleware, routers, startup migrations, cleanup job, static client
     core/                 config.py, database.py (SQLAlchemy engine/session, migrations), security.py,
@@ -79,7 +79,7 @@ backend/
   migrations/             Alembic migrations (applied automatically on startup)
   tests/                  pytest integration tests against real PostgreSQL
 
-frontend/src/
+apps/web/src/
   main.tsx, App.tsx       entry + top-level flow (session → key → messenger)
   api/                    HTTP client + one module per backend router
   types/                  shared TypeScript types (API shapes, chat, crypto)

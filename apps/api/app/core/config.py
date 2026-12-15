@@ -131,7 +131,7 @@ class Settings(BaseSettings):
     weather_upstream_concurrency: int = 16     # max simultaneous calls to outside weather providers per process
 
     # Built React app. Served from the same origin, so no CORS is needed.
-    static_dir: Path = Path(__file__).resolve().parents[2] / "static"  # backend/static (dev) or /app/static (Docker)
+    static_dir: Path = Path(__file__).resolve().parents[2] / "static"  # apps/api/static (dev) or /app/static (Docker)
 
     @property
     def is_production(self) -> bool:

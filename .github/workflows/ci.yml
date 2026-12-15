@@ -19,7 +19,7 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
     defaults:
       run:
-        working-directory: backend
+        working-directory: apps/api
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/messenger_test
     steps:
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

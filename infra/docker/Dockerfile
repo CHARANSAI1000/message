@@ -3,20 +3,20 @@
 # ---- 1. build the web client
 FROM node:22-alpine AS web
 WORKDIR /web
-COPY frontend/package.json frontend/package-lock.json ./
+COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY frontend/ ./
+COPY apps/web/ ./
 RUN npm run build
 
 # ---- 2. runtime
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PORT=8000
 WORKDIR /app
-COPY backend/requirements.txt .
+COPY apps/api/requirements.txt .
 RUN pip install -r requirements.txt
-COPY backend/alembic.ini ./
-COPY backend/migrations ./migrations
-COPY backend/app ./app
+COPY apps/api/alembic.ini ./
+COPY apps/api/migrations ./migrations
+COPY apps/api/app ./app
 COPY --from=web /web/dist ./static
 RUN useradd --system --uid 10001 --no-create-home app
 USER app

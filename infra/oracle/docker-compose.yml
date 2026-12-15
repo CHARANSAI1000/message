@@ -33,7 +33,7 @@ services:
   app:
     build:
       context: ../..
-      dockerfile: Dockerfile
+      dockerfile: infra/docker/Dockerfile
     image: foryou-app:latest
     restart: unless-stopped
     expose: ["8000"]   # reachable only through caddy
@@ -130,7 +130,7 @@ services:
       - "--no-dtls"
       - "--pidfile=/tmp/turnserver.pid"   # the container filesystem is read-only
     volumes:
-      - ../../turn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ../turn/turnserver.conf:/etc/coturn/turnserver.conf:ro
     read_only: true
     tmpfs: [/var/lib/coturn, /tmp]
     security_opt: ["no-new-privileges:true"]

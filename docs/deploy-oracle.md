@@ -52,7 +52,7 @@ ssh -i ~/Downloads/ssh-key-*.key ubuntu@<PUBLIC_IP>
 On the server:
 ```bash
 git clone -b platform https://github.com/CHARANSAI1000/message.git foryou
-cd foryou/deploy/oracle
+cd foryou/infra/oracle
 sudo ./setup-server.sh        # Docker, firewall, generated secrets, daily backups
 nano .env                     # fill the values it lists (see below), Ctrl+O Enter, Ctrl+X
 exit                          # log out once so Docker permissions apply
@@ -69,13 +69,13 @@ Fill in `.env` (the passwords and keys are already generated):
 | `TURN_PUBLIC_IP` | the server's public IP |
 | `ADMIN_EMAIL` | `saimedanki@gmail.com` (you become the admin) |
 | `ADMIN_PASSWORD` | only used if that account doesn't exist yet on this new server — choose a long password |
-| `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` | same Gmail values as your local `backend/.env` |
-| `VAPID_*`, `GOOGLE_CLIENT_ID` | optional: copy from your local `backend/.env` |
+| `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` | same Gmail values as your local `apps/api/.env` |
+| `VAPID_*`, `GOOGLE_CLIENT_ID` | optional: copy from your local `apps/api/.env` |
 
 ## 6. Start it
 ```bash
 ssh -i ~/Downloads/ssh-key-*.key ubuntu@<PUBLIC_IP>
-cd foryou/deploy/oracle
+cd foryou/infra/oracle
 ./deploy.sh
 ```
 The first build takes a few minutes. Then open **https://foryou-sai.duckdns.org**:
@@ -83,7 +83,7 @@ sign in as the admin → **Admin** → set up your authenticator app.
 
 If you use Google sign-in, add `https://<your domain>` to *Authorized JavaScript origins* in Google Cloud.
 
-## Everyday commands (on the server, in `foryou/deploy/oracle`)
+## Everyday commands (on the server, in `foryou/infra/oracle`)
 | Command | What it does |
 |---|---|
 | `./deploy.sh` | get the latest code from GitHub, rebuild, restart (data kept) |

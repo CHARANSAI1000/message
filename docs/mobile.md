@@ -4,8 +4,8 @@ The native apps are built with [Capacitor](https://capacitorjs.com) from the sam
 
 - **App ID:** `com.charansai.foryou` (permanent once published)
 - **App name:** ForYou
-- **Projects:** `frontend/android` (Android Studio) and `frontend/ios` (Xcode)
-- **Icons / splash sources:** `frontend/assets/` (regenerate with `npx @capacitor/assets generate`)
+- **Projects:** `apps/web/android` (Android Studio) and `apps/web/ios` (Xcode)
+- **Icons / splash sources:** `apps/web/assets/` (regenerate with `npx @capacitor/assets generate`)
 
 The apps load your **hosted** ForYou site (`CAP_SERVER_URL`), so sign-in, the strict security policy and all API calls behave exactly as on the web. The site must be online over HTTPS first (see [deployment.md](deployment.md)).
 
@@ -23,7 +23,7 @@ Requirements: [Android Studio](https://developer.android.com/studio). Open it on
 
 ```bash
 make apk CAP_SERVER_URL=https://<your-app>.onrender.com
-# -> frontend/android/app/build/outputs/apk/debug/app-debug.apk
+# -> apps/web/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Send `app-debug.apk` to friends. On their phone: open the file, allow "Install unknown apps", then Install.
@@ -43,8 +43,8 @@ In Xcode: select the **App** target → Signing & Capabilities → choose your T
 ## Ringing when the app is closed (Firebase)
 
 1. Create a free project at [console.firebase.google.com](https://console.firebase.google.com).
-2. **Android:** Project settings → Add app → Android → package name `com.charansai.foryou`. Download `google-services.json` and put it in `frontend/android/app/`.
-3. **iPhone:** add an iOS app with bundle ID `com.charansai.foryou`. Download `GoogleService-Info.plist` into `frontend/ios/App/App/` (add it to the App target in Xcode). Upload an APNs key (Apple Developer → Keys) under Project settings → Cloud Messaging. In Xcode, add the **Push Notifications** and **Background Modes → Remote notifications** capabilities.
+2. **Android:** Project settings → Add app → Android → package name `com.charansai.foryou`. Download `google-services.json` and put it in `apps/web/android/app/`.
+3. **iPhone:** add an iOS app with bundle ID `com.charansai.foryou`. Download `GoogleService-Info.plist` into `apps/web/ios/App/App/` (add it to the App target in Xcode). Upload an APNs key (Apple Developer → Keys) under Project settings → Cloud Messaging. In Xcode, add the **Push Notifications** and **Background Modes → Remote notifications** capabilities.
 4. **Server:** Project settings → Service accounts → *Generate new private key*. Paste the whole JSON file into Render as `FCM_SERVICE_ACCOUNT_JSON`. It's a secret: never commit it.
 
 Calls then arrive on Android's high-priority **Calls** channel with the ForYou ringtone (`res/raw/ringtone.wav`) and vibration, even when the app is closed. Tapping the notification opens the app, and the call screen appears.
