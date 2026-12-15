@@ -21,5 +21,5 @@ COPY --from=web /web/dist ./static
 RUN useradd --system --uid 10001 --no-create-home app
 USER app
 EXPOSE 8000
-# Single worker keeps memory low (free tiers have 512 MB) and the in-memory rate limiter consistent.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-server-header --timeout-graceful-shutdown 10"]
+# WEB_CONCURRENCY workers (default 1 for small free tiers). More than 1 needs REDIS_URL (shared state).
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers ${WEB_CONCURRENCY:-1} --no-server-header --timeout-graceful-shutdown 10"]

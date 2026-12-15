@@ -1,0 +1,141 @@
+# ForYou Platform — production on ONE server (Oracle Cloud Always Free, Ampere A1 ARM, Ubuntu).
+#
+#   Internet ──443──► caddy (HTTPS, Let's Encrypt) ──► app (FastAPI, 2 workers)
+#                                                     ├─► db     (PostgreSQL, private)
+#                                                     └─► redis  (private)
+#   Internet ──3478 UDP/TCP + 49160-49400 UDP──► turn (our call relay, coturn)
+#
+# Usage (on the server, in this folder):  ./deploy.sh        — see docs/deploy-oracle.md
+# Secrets live in ./.env (created by setup-server.sh, never committed).
+
+name: foryou
+
+services:
+  caddy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"        # Let's Encrypt challenge + redirect to HTTPS
+      - "443:443"      # the website and API
+      - "443:443/udp"  # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificates (keep this volume!)
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: foryou-app:latest
+    restart: unless-stopped
+    expose: ["8000"]   # reachable only through caddy
+    environment:
+      ENVIRONMENT: production
+      PUBLIC_ORIGIN: https://${DOMAIN}
+      DATABASE_URL: postgresql://foryou:${POSTGRES_PASSWORD}@db:5432/foryou
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      DB_STATEMENT_TIMEOUT_MS: "15000"
+      TRUSTED_PROXY_HOPS: "1"          # caddy is the only proxy: real client IPs for rate limits
+      LOCATION_ENCRYPTION_KEY: ${LOCATION_ENCRYPTION_KEY:?Set LOCATION_ENCRYPTION_KEY}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Our own call relay (same secret as the turn service below)
+      TURN_SERVERS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET}
+      # Email (sign-up / sign-in codes) — required in production
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      # Optional features
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+      IMD_API_AUTHORIZATION_HEADER: ${IMD_API_AUTHORIZATION_HEADER:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: foryou
+      POSTGRES_USER: foryou
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foryou -d foryou"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb",
+              "--maxmemory-policy", "volatile-lru", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+
+  # Our own TURN relay. Host networking: it needs the real ports and the public/private IP pair
+  # (Oracle uses 1:1 NAT: the VM only sees its private IP).
+  turn:
+    image: coturn/coturn:4.6.3
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - "-c"
+      - "/etc/coturn/turnserver.conf"
+      - "--static-auth-secret=${TURN_SHARED_SECRET}"
+      - "--realm=${DOMAIN}"
+      - "--external-ip=${TURN_PUBLIC_IP:?Set TURN_PUBLIC_IP}/${TURN_PRIVATE_IP:?Set TURN_PRIVATE_IP}"
+      - "--no-tls"     # TURN over TLS (5349) can be added later; UDP/TCP 3478 covers mobile networks
+      - "--no-dtls"
+      - "--pidfile=/tmp/turnserver.pid"   # the container filesystem is read-only
+    volumes:
+      - ../../turn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    read_only: true
+    tmpfs: [/var/lib/coturn, /tmp]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

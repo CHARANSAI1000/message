@@ -5,7 +5,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -27,10 +27,16 @@ def _now() -> datetime:
 
 
 # ---------------------------------------------------------------- start-up: exactly one admin from .env
+ADMIN_BOOTSTRAP_LOCK = 727_003
+
+
 def ensure_admin(db: Session) -> None:
     email = settings.admin_email.strip().lower()
     if not email:
         return
+    # Every worker/instance runs this at start-up; the lock (held until commit) makes them take turns,
+    # so two workers can't both try to create the admin account.
+    db.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": ADMIN_BOOTSTRAP_LOCK})
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
         if not settings.admin_password:

@@ -170,3 +170,19 @@ def test_audit_log_is_append_only_in_the_database(monkeypatch):
         sql("UPDATE audit_log SET action = 'x'")
     with pytest.raises(Exception, match="append-only"):
         sql("DELETE FROM audit_log")
+
+
+def test_admin_bootstrap_is_safe_with_many_workers(monkeypatch):
+    """Several workers start at once on a fresh server: exactly one admin account, no errors."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(settings, "admin_email", "owner@example.com")
+    monkeypatch.setattr(settings, "admin_password", "a very long admin password")
+
+    def boot(_):
+        with SessionLocal() as db:
+            ensure_admin(db)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(boot, range(4)))  # raises if any worker failed
+    assert sql("SELECT count(*), min(role) FROM users WHERE email = 'owner@example.com'")[0] == (1, "admin")
