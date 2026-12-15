@@ -47,8 +47,11 @@ services:
       DB_STATEMENT_TIMEOUT_MS: "15000"
       TRUSTED_PROXY_HOPS: "1"          # caddy is the only proxy: real client IPs for rate limits
       LOCATION_ENCRYPTION_KEY: ${LOCATION_ENCRYPTION_KEY:?Set LOCATION_ENCRYPTION_KEY}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:?Set DATA_ENCRYPTION_KEYS}
+      DATA_INDEX_KEY: ${DATA_INDEX_KEY:?Set DATA_INDEX_KEY}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_REQUIRE_TWO_STEP: ${ADMIN_REQUIRE_TWO_STEP:-false}
       # Our own call relay (same secret as the turn service below)
       TURN_SERVERS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
       TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET}

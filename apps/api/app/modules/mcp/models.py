@@ -1,4 +1,5 @@
-"""MCP server tables: OAuth clients, user grants, tokens, auth codes, per-tool switches, ring confirmations.
+"""MCP tables: OAuth clients, user grants, tokens, auth codes, per-tool switches, ring confirmations, and the
+outside MCP servers the admin registered.
 
 Secrets (codes, access and refresh tokens) are never stored: only their SHA-256.
 """
@@ -6,13 +7,16 @@ Secrets (codes, access and refresh tokens) are never stored: only their SHA-256.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, LargeBinary, SmallInteger, Text, UniqueConstraint, func
+from sqlalchemy import (JSON, CheckConstraint, ForeignKey, Index, LargeBinary, SmallInteger, Text, UniqueConstraint, false,
+                        func)
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.encrypted_types import EncryptedText
 from app.core.orm import Base
 
 TOKEN_KINDS = ("access", "refresh")
 RING_STATUSES = ("pending", "approved", "denied")
+OUTSIDE_AUTH_TYPES = ("none", "bearer", "header")
 
 
 class McpClient(Base):
@@ -106,3 +110,34 @@ class McpRingRequest(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime]
     decided_at: Mapped[datetime | None]
+
+
+class McpOutsideServer(Base):
+    """An outside MCP server the admin registered, so platform features can use its tools later.
+
+    `credential` (bearer token or header value) is encrypted at rest and never returned by any API.
+    `tools` holds what the last successful test discovered (untrusted, sanitized text):
+    [{"name": str, "description": str, "allowed": bool}] — a tool is usable only once the admin allows it.
+    """
+
+    __tablename__ = "mcp_outside_servers"
+    __table_args__ = (
+        CheckConstraint("char_length(name) BETWEEN 1 AND 80", name="name_length"),
+        CheckConstraint("url LIKE 'https://%' AND char_length(url) <= 500", name="url_https"),
+        CheckConstraint("auth_type IN ('none', 'bearer', 'header')", name="auth_type_valid"),
+        CheckConstraint("auth_type <> 'header' OR header_name IS NOT NULL", name="header_name_required"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(Text)
+    url: Mapped[str] = mapped_column(Text)
+    auth_type: Mapped[str] = mapped_column(Text, default="none", server_default="none")
+    header_name: Mapped[str | None] = mapped_column(Text)
+    credential: Mapped[str | None] = mapped_column(EncryptedText("mcp_outside_servers.credential"))
+    enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    last_test_at: Mapped[datetime | None]
+    last_test_ok: Mapped[bool | None]
+    last_test_error: Mapped[str | None] = mapped_column(Text)
+    tools: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

@@ -10,3 +10,43 @@
 .mcp-actions { justify-content: flex-end; }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (max-width: 600px) { .mcp-consent { margin: 16px; width: auto; } .mcp-actions .btn { flex: 1; } }
+
+/* Text from apps and outside servers can be long and unbroken: never let it widen the page. */
+.mcp-break { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+
+/* Settings → Connected apps */
+.mcp-ring {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2);
+}
+.mcp-ring .grow { display: grid; gap: 2px; min-width: 180px; }
+.mcp-ring-actions { margin-left: auto; }
+.mcp-connection { align-items: flex-start; }
+.mcp-connection .grow { display: grid; gap: 2px; }
+.mcp-perms { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+
+/* Admin → MCP server */
+.mcp-admin { min-width: 0; }
+.mcp-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mcp-status .btn { margin-left: auto; }
+.mcp-url { display: flex; gap: 8px; min-width: 0; }
+.mcp-url .input { flex: 1; min-width: 0; }
+.mcp-url .btn { flex: none; }
+.mcp-inline-hint { margin-left: 10px; }
+.mcp-server {
+  display: grid; gap: 10px; padding: 12px 14px; min-width: 0;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+}
+.mcp-server-head { display: flex; gap: 10px; min-width: 0; }
+.mcp-server-head .grow { display: grid; gap: 4px; }
+.mcp-tools > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 4px 0; }
+.mcp-tools .toggle-label, .mcp-tools .hint { overflow-wrap: anywhere; }
+.mcp-tools .settings-list { display: grid; }
+
+@media (max-width: 600px) {
+  .mcp-ring-actions { margin-left: 0; width: 100%; }
+  .mcp-ring-actions .btn { flex: 1; }
+  .mcp-status .btn { margin-left: 0; }
+  .mcp-inline-hint { display: block; margin: 6px 0 0; }
+  .mcp-server { padding: 12px; }
+}

@@ -12,6 +12,7 @@ import uuid
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core.config import settings
+from app.core import runtime_config as rc
 from app.core.database import SessionLocal
 from app.core.exceptions import TooManyRequests
 from app.core.rate_limit import limiter
@@ -87,10 +88,12 @@ async def _went_offline(user_id: uuid.UUID) -> None:
 async def realtime(ws: WebSocket) -> None:
     origin = (ws.headers.get("origin") or "").rstrip("/")
     if origin not in settings.allowed_origins:  # blocks cross-site WebSocket hijacking
+        log.warning("WebSocket rejected: origin not allowed (%s)", origin or "missing")
         await ws.close(code=4403)
         return
     user = await asyncio.to_thread(_resolve, ws.cookies.get(settings.cookie_name))
     if user is None:
+        log.warning("WebSocket rejected: no valid session cookie")
         await ws.close(code=4401)
         return
 
@@ -155,7 +158,7 @@ async def _handle(ws: WebSocket, user, msg: dict) -> None:
             await hub.add_pending(to, user.id, event)
         push_service.notify(to, {"type": "call", "from": user.username, "video": bool(msg.get("video")),
                                  "tag": f"call-{user.id}"}, ttl=RING_SECONDS, urgency="high")
-        if delivered == 0 and not settings.push_enabled:
+        if delivered == 0 and not rc.push_enabled():
             await ws.send_json({"type": "signal_failed", "to": str(to), "reason": "offline"})
     elif hint == "end":
         await hub.drop_pending(to, user.id)

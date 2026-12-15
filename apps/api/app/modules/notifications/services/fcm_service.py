@@ -19,6 +19,8 @@ import jwt
 from sqlalchemy import delete, select
 
 from app.core.config import settings
+from app.core import runtime_config as rc
+from app.core.outbound import https_open
 from app.core.database import SessionLocal
 from app.modules.notifications.models.device_token import DeviceToken
 
@@ -26,18 +28,19 @@ log = logging.getLogger(__name__)
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 _lock = threading.Lock()
 _token: tuple[str, float] | None = None
-_account: dict | None = None
+_account: tuple[str, dict] | None = None  # (raw config it was parsed from, parsed service account)
 
 
 def _service_account() -> dict | None:
-    global _account
-    raw = settings.fcm_service_account_json.strip()
+    global _account, _token
+    raw = rc.get("push.fcm_service_account_json").strip()
     if not raw:
         return None
-    if _account is None:
+    if _account is None or _account[0] != raw:  # reloaded when the admin changes it in the portal
         text = raw if raw.startswith("{") else base64.b64decode(raw).decode()
-        _account = json.loads(text)
-    return _account
+        _account = (raw, json.loads(text))
+        _token = None  # access token belonged to the previous account
+    return _account[1]
 
 
 def enabled() -> bool:
@@ -50,7 +53,8 @@ def _access_token() -> str:
         if _token and _token[1] - 60 > time.time():
             return _token[0]
         acct = _service_account()
-        assert acct is not None
+        if acct is None:
+            raise RuntimeError("FCM is not configured")
         now = int(time.time())
         assertion = jwt.encode(
             {"iss": acct["client_email"], "scope": SCOPE, "aud": acct["token_uri"], "iat": now, "exp": now + 3600},
@@ -59,7 +63,7 @@ def _access_token() -> str:
         body = urllib.parse.urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion})
         req = urllib.request.Request(acct["token_uri"], data=body.encode(), method="POST",
                                      headers={"Content-Type": "application/x-www-form-urlencoded"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with https_open(req, timeout=10) as resp:
             data = json.loads(resp.read())
         _token = (data["access_token"], now + int(data.get("expires_in", 3600)))
         return _token[0]
@@ -110,7 +114,7 @@ def send(user_id: uuid.UUID, payload: dict) -> None:
                 headers={"Authorization": f"Bearer {_access_token()}", "Content-Type": "application/json"},
             )
             try:
-                urllib.request.urlopen(req, timeout=10).close()
+                https_open(req, timeout=10).close()
             except urllib.error.HTTPError as exc:
                 detail = exc.read().decode(errors="ignore")
                 if exc.code == 404 or "UNREGISTERED" in detail or "INVALID_ARGUMENT" in detail and "token" in detail:
@@ -145,7 +149,7 @@ def send_data(token: str, data: dict[str, str], *, ttl_seconds: int = 600) -> bo
         headers={"Authorization": f"Bearer {_access_token()}", "Content-Type": "application/json"},
     )
     try:
-        urllib.request.urlopen(req, timeout=10).close()
+        https_open(req, timeout=10).close()
         return True
     except urllib.error.HTTPError as exc:
         log.warning("FCM data send failed (HTTP %s)", exc.code)

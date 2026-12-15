@@ -11,6 +11,8 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from app.core.config import settings
+from app.core import runtime_config as rc
+from app.core.outbound import https_open
 
 log = logging.getLogger(__name__)
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="smtp")
@@ -22,7 +24,7 @@ BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 def deliver_brevo(to: str, subject: str, text: str, html: str) -> None:
     """Send through Brevo's HTTPS API (works where outbound SMTP ports are blocked)."""
     payload = {
-        "sender": {"name": settings.smtp_from_name, "email": settings.smtp_from_email},
+        "sender": {"name": rc.get("email.from_name"), "email": rc.get("email.from_email")},
         "to": [{"email": to}],
         "subject": subject,
         "textContent": text,
@@ -30,29 +32,29 @@ def deliver_brevo(to: str, subject: str, text: str, html: str) -> None:
     }
     request = urllib.request.Request(
         BREVO_URL, data=json.dumps(payload).encode(), method="POST",
-        headers={"api-key": settings.brevo_api_key, "accept": "application/json", "content-type": "application/json"},
+        headers={"api-key": rc.get("email.brevo_api_key"), "accept": "application/json", "content-type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=20) as response:  # raises HTTPError on 4xx/5xx
+    with https_open(request, timeout=20) as response:  # raises HTTPError on 4xx/5xx
         if response.status >= 300:
             raise RuntimeError(f"Brevo returned HTTP {response.status}")
 
 
 def deliver(to: str, subject: str, text: str, html: str) -> None:
     """Send synchronously with the configured provider. Raises on failure."""
-    if settings.email_provider.lower() == "brevo":
+    if rc.email_provider() == "brevo":
         deliver_brevo(to, subject, text, html)
         return
     msg = EmailMessage()
-    msg["From"] = formataddr((settings.smtp_from_name, settings.smtp_from_email))
+    msg["From"] = formataddr((rc.get("email.from_name"), rc.get("email.from_email")))
     msg["To"] = to
     msg["Subject"] = subject
-    msg["Message-ID"] = make_msgid(domain=settings.smtp_from_email.split("@")[-1])
+    msg["Message-ID"] = make_msgid(domain=rc.get("email.from_email").split("@")[-1])
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+    with smtplib.SMTP(rc.get("email.smtp_host"), rc.get_int("email.smtp_port"), timeout=20) as smtp:
         smtp.starttls(context=ssl.create_default_context())
-        if settings.smtp_username:
-            smtp.login(settings.smtp_username, settings.smtp_password)
+        if rc.get("email.smtp_username"):
+            smtp.login(rc.get("email.smtp_username"), rc.get("email.smtp_password"))
         smtp.send_message(msg)
 
 
@@ -65,7 +67,7 @@ def _deliver_logged(to: str, subject: str, text: str, html: str) -> None:
 
 def send(to: str, subject: str, text: str, html: str, *, dev_hint: str = "") -> None:
     """Queue an email. Without SMTP configured (development only) print a hint to the log instead."""
-    if not settings.email_delivery_enabled:
+    if not rc.email_delivery_enabled():
         log.warning("Email not configured — would email %s: %s %s", to, subject, dev_hint)
         return
     _pool.submit(_deliver_logged, to, subject, text, html)

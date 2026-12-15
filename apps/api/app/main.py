@@ -48,6 +48,10 @@ def _ensure_admin() -> None:
 async def lifespan(_app: FastAPI):
     await asyncio.to_thread(run_migrations)
     await asyncio.to_thread(_ensure_admin)
+    from app.core import runtime_config as rc
+
+    if settings.is_production and not await asyncio.to_thread(rc.email_delivery_enabled):
+        log.warning("Email is not set up: sign-up and sign-in codes can't be sent. Configure it in Admin → Settings.")
     await hub.start()
     task = asyncio.create_task(_cleanup_loop())
     try:

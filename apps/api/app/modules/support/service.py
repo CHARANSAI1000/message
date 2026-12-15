@@ -93,12 +93,14 @@ def _audit(db: Session, case: SupportCase, action: str, *, actor: CurrentUser | 
 
 # ================================================================ public (no sign-in)
 def open_case(db: Session, body: CaseIn, ip: str) -> dict:
-    column = User.email if "@" in body.identifier else User.username
-    user = db.scalar(select(User).where(column == body.identifier))
+    condition = User.email_is(body.identifier) if "@" in body.identifier else User.username == body.identifier
+    user = db.scalar(select(User).where(condition))
     device_id = None
     if user is not None:
-        matches = list(db.scalars(select(Device.id).where(
-            Device.user_id == user.id, func.lower(Device.name) == body.device_name.lower())))
+        # Device names are encrypted at rest: compare after decrypting (an account has few devices).
+        wanted = body.device_name.strip().lower()
+        matches = [d.id for d in db.scalars(select(Device).where(Device.user_id == user.id))
+                   if d.name.strip().lower() == wanted]
         device_id = matches[0] if len(matches) == 1 else None
 
     case = SupportCase(id=uuid.uuid4(), ref=_new_ref(db), user_id=user.id if user else None, device_id=device_id,

@@ -15,19 +15,21 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core import runtime_config as rc
 from app.core.database import SessionLocal
 from app.modules.notifications.models.push_subscription import PushSubscription
 
 log = logging.getLogger(__name__)
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="push")
-_vapid: Vapid | None = None
+_vapid: tuple[str, Vapid] | None = None  # (private key it was built from, Vapid)
 
 
 def _get_vapid() -> Vapid:
     global _vapid
-    if _vapid is None:
-        _vapid = Vapid.from_raw(settings.vapid_private_key.encode())
-    return _vapid
+    key = rc.get("push.vapid_private_key")
+    if _vapid is None or _vapid[0] != key:  # rebuilt when the admin changes the key in the portal
+        _vapid = (key, Vapid.from_raw(key.encode()))
+    return _vapid[1]
 
 
 def subscribe(db: Session, user_id: uuid.UUID, endpoint: str, p256dh: str, auth: str) -> None:
@@ -53,7 +55,7 @@ def _deliver(user_id: uuid.UUID, payload: dict, ttl: int, urgency: str) -> None:
                     subscription_info={"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
                     data=json.dumps(payload),
                     vapid_private_key=_get_vapid(),
-                    vapid_claims={"sub": settings.vapid_subject},
+                    vapid_claims={"sub": rc.get("push.vapid_subject")},
                     ttl=ttl,
                     headers={"Urgency": urgency},
                     timeout=10,
@@ -76,7 +78,7 @@ def submit(fn, *args) -> None:
 
 def notify(user_id: uuid.UUID, payload: dict, *, ttl: int = 3600, urgency: str = "normal") -> None:
     """Browser push (Web Push) and installed-app push (FCM), whichever are configured."""
-    if settings.push_enabled:
+    if rc.push_enabled():
         _pool.submit(_deliver, user_id, payload, ttl, urgency)
     from app.modules.notifications.services import fcm_service
     if fcm_service.enabled():

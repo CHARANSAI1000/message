@@ -8,6 +8,9 @@ import pytest
 from app.core.database import SessionLocal
 from app.modules.support import service as support_service
 from app.modules.notifications.services import fcm_service, push_service
+from sqlalchemy import select
+
+from app.modules.support.models import SupportCase
 from tests.conftest import OUTBOX, make_client, register, sql
 from tests.admin.test_admin import make_admin, two_step
 from tests.devices.test_devices import report, setup_device, sign_in
@@ -102,11 +105,12 @@ def test_submit_same_response_for_unknown_account_and_emails(owner):
     assert len(mails_to("helper@example.org")) == 1 and len(mails_to("x@example.org")) == 1
     assert "sancharsaathi.gov.in" in mails_to("helper@example.org")[0]["text"]
     # Only the matched case is linked to the account, and the device name was matched
-    rows = dict(sql("SELECT identifier, (user_id IS NOT NULL) AND (device_id IS NOT NULL) FROM support_cases"))
-    assert rows == {"asha": True, "nobody-here": False}
+    with SessionLocal() as db:  # case details are encrypted at rest: read them through the model
+        cases = {c.identifier: c for c in db.scalars(select(SupportCase))}
+    assert {k: c.user_id is not None and c.device_id is not None for k, c in cases.items()} == {"asha": True, "nobody-here": False}
     # Tokens are stored hashed only
     token = link_token(notice["text"], "#cancel=")
-    assert token.encode() not in bytes(sql("SELECT cancel_token_hash FROM support_cases WHERE identifier='asha'")[0][0])
+    assert token.encode() not in cases["asha"].cancel_token_hash
 
 
 def test_identifier_by_email_works(owner):

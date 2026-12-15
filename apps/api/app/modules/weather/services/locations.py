@@ -14,8 +14,9 @@ from app.modules.weather.schemas import LocationCreate
 
 
 def _ordered(db: Session, user_id: uuid.UUID) -> list[WeatherLocation]:
-    return list(db.scalars(select(WeatherLocation).where(WeatherLocation.user_id == user_id)
-                           .order_by(WeatherLocation.is_default.desc(), WeatherLocation.name, WeatherLocation.id)))
+    # Names are encrypted at rest, so sorting happens here (max 50 places per user).
+    rows = list(db.scalars(select(WeatherLocation).where(WeatherLocation.user_id == user_id)))
+    return sorted(rows, key=lambda r: (not r.is_default, r.name.casefold(), r.id))
 
 
 def list_locations(db: Session, user_id: uuid.UUID) -> list[WeatherLocation]:
@@ -95,8 +96,8 @@ def delete_location(db: Session, user_id: uuid.UUID, location_id: int) -> None:
     db.delete(row)
     db.flush()
     if was_default:
-        replacement = db.scalar(select(WeatherLocation).where(WeatherLocation.user_id == user_id)
-                                .order_by(WeatherLocation.name, WeatherLocation.id).limit(1))
+        remaining = _ordered(db, user_id)
+        replacement = remaining[0] if remaining else None
         if replacement is not None:
             replacement.is_default = True
     db.commit()

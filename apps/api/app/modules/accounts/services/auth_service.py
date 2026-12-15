@@ -15,6 +15,7 @@ from app.core.security import hash_password, needs_rehash, verify_password
 from app.modules.accounts.models.auth_session import AuthSession
 from app.modules.accounts.models.user import User
 from app.modules.accounts.services import otp_service, session_service
+from app.modules.accounts.services.password_policy import check_new_password
 from app.modules.accounts.services.google_service import GoogleIdentity
 from app.modules.accounts.services.session_service import CurrentUser
 
@@ -35,16 +36,17 @@ def _start(db: Session, user: User, user_agent: str) -> tuple[User, str]:
 
 def _drop_unverified(db: Session, email: str) -> None:
     """An unverified account never proved it owns the address, so a real owner can reclaim it."""
-    db.execute(delete(User).where(User.email == email, User.email_verified_at.is_(None)))
+    db.execute(delete(User).where(User.email_is(email), User.email_verified_at.is_(None)))
 
 
 def _by_email(db: Session, email: str) -> User | None:
-    return db.scalar(select(User).where(User.email == email))
+    return db.scalar(select(User).where(User.email_is(email)))
 
 
 # ---------------------------------------------------------------- email + password
 def register(db: Session, email: str, username: str, password: str) -> str:
     """Create an unverified account and email a verification code. Returns the email."""
+    password = check_new_password(password, username)
     existing = _by_email(db, email)
     if existing is not None and existing.email_verified_at is not None:
         raise Conflict("An account with this email already exists. Sign in instead.", code="email_taken")
@@ -76,11 +78,12 @@ def verify_email(db: Session, email: str, code: str, user_agent: str) -> tuple[U
 
 
 def login(db: Session, identifier: str, password: str, user_agent: str) -> tuple[User, str]:
-    column = User.email if "@" in identifier else User.username
-    user = db.scalar(select(User).where(column == identifier))
+    condition = User.email_is(identifier) if "@" in identifier else User.username == identifier
+    user = db.scalar(select(User).where(condition))
     if not verify_password(user.password_hash if user else None, password):
         raise Unauthorized("Incorrect email/username or password")
-    assert user is not None and user.password_hash is not None
+    if user is None or user.password_hash is None:  # verify_password already refused these; be explicit
+        raise Unauthorized("Incorrect email/username or password")
     if not user.email_verified:
         otp_service.issue(db, user.email, "verify_email")  # type: ignore[arg-type]
         raise Forbidden("Please verify your email. We've sent you a new code.",
@@ -120,8 +123,7 @@ def reset_password(db: Session, email: str, code: str, new_password: str, user_a
     user = _by_email(db, email)
     if user is None:
         raise InvalidInput("That code is incorrect or has expired. Request a new one.", code="invalid_code")
-    if user.username in new_password.lower():
-        raise InvalidInput("Password must not contain your username")
+    new_password = check_new_password(new_password, user.username)
     user.password_hash = hash_password(new_password)
     user.email_verified_at = user.email_verified_at or _now()
     gone = db.scalars(delete(AuthSession).where(AuthSession.user_id == user.id)  # sign out everywhere else
@@ -145,7 +147,7 @@ def suggest_username(db: Session, email: str) -> str:
 def google_sign_in(db: Session, identity: GoogleIdentity, username: str | None, user_agent: str) -> tuple[User, str]:
     user = db.scalar(select(User).where(User.google_sub == identity.sub))
     if user is None:
-        user = db.scalar(select(User).where(User.email == identity.email, User.email_verified_at.is_not(None)))
+        user = db.scalar(select(User).where(User.email_is(identity.email), User.email_verified_at.is_not(None)))
         if user is not None:
             user.google_sub = identity.sub  # same verified email: link Google to the existing account
     if user is not None:
@@ -174,14 +176,13 @@ def logout(db: Session, current: CurrentUser) -> None:
 
 
 def change_password(db: Session, current: CurrentUser, current_password: str, new_password: str) -> None:
-    if current.username in new_password.lower():
-        raise InvalidInput("Password must not contain your username")
     user = db.get_one(User, current.id)
     if user.password_hash is None:
         raise InvalidInput("Your account has no password yet. Use “Forgot password” on the sign-in page to set one.",
                            code="no_password")
     if not verify_password(user.password_hash, current_password):
         raise Forbidden("Current password is incorrect")
+    new_password = check_new_password(new_password, user.username)
     user.password_hash = hash_password(new_password)
     session_service.revoke_others(db, current.id, current.session_id)  # sign out every other device
     db.commit()

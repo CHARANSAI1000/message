@@ -9,6 +9,7 @@ from datetime import datetime
 from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Identity, Index, Text, false, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.encrypted_types import EncryptedFloat, EncryptedText
 from app.core.orm import Base
 
 MAX_LOCATIONS_PER_USER = 50
@@ -19,17 +20,15 @@ class WeatherLocation(Base):
 
     __tablename__ = "weather_locations"
     __table_args__ = (
-        CheckConstraint("char_length(name) BETWEEN 1 AND 120", name="name_length"),
-        CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude_range"),
-        CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude_range"),
         Index("uq_weather_locations_one_default", "user_id", unique=True, postgresql_where=text("is_default")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    name: Mapped[str] = mapped_column(Text)
-    latitude: Mapped[float]
-    longitude: Mapped[float]
+    # Saved places reveal where people live and work: encrypted at rest (ranges validated by the API schema).
+    name: Mapped[str] = mapped_column(EncryptedText("weather_locations.name"))
+    latitude: Mapped[float] = mapped_column(EncryptedFloat("weather_locations.latitude"))
+    longitude: Mapped[float] = mapped_column(EncryptedFloat("weather_locations.longitude"))
     is_default: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

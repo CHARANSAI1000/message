@@ -12,6 +12,7 @@ from math import asin, cos, radians, sin, sqrt
 
 from app.core.cache import cache
 from app.core.config import settings
+from app.core import runtime_config as rc
 from app.modules.weather import http
 from app.modules.weather.http import UpstreamError
 from app.modules.weather.services import round_coord
@@ -97,7 +98,7 @@ def feed_catalogue() -> dict:
 
 
 def _headers() -> dict[str, str]:
-    return {settings.imd_api_auth_header_name: settings.imd_api_authorization_header}
+    return {rc.get("weather.imd_api_auth_header_name"): rc.get("weather.imd_api_authorization_header")}
 
 
 async def _cached_imd(key: str, url: str, params: dict | None = None):
@@ -112,7 +113,7 @@ async def _cached_imd(key: str, url: str, params: dict | None = None):
 async def get_imd_feed(feed: str, identifier: str | None, station_id: str | None,
                        latitude: float, longitude: float) -> dict:
     """`feed` must be in IMD_FEEDS (the router enforces the allowlist)."""
-    if not settings.imd_api_authorization_header:
+    if not rc.get("weather.imd_api_authorization_header"):
         return {"status": "credentials_required", "source": "India Meteorological Department", "feed": feed,
                 "message": "Configure an IMD-issued API authorization header in the backend environment."}
     path, id_parameter = IMD_FEEDS[feed]
@@ -203,7 +204,7 @@ def normalize_track(payload: dict, lat: float, lon: float) -> dict:
 async def get_cyclone_alerts(lat: float, lon: float) -> dict:
     checked_at = datetime.now(timezone.utc).isoformat()
     empty_track = {"observed": [], "forecast": []}
-    if not settings.imd_api_authorization_header:
+    if not rc.get("weather.imd_api_authorization_header"):
         return {"source": SOURCE, "status": "credentials_required", "alerts": [], "track": empty_track,
                 "last_checked_at": checked_at, "integration_enabled": settings.imd_alerts_enabled,
                 "message": "IMD's documented cyclone APIs return HTTP 401 without an authorized API credential. Register with IMD and configure the authorized header name/value. This does not mean there is no cyclone threat."}

@@ -51,8 +51,6 @@ def test_anonymous_gets_nothing(own_turn):
 def test_no_relay_when_not_configured(monkeypatch):
     monkeypatch.setattr(settings, "turn_servers", "")
     monkeypatch.setattr(settings, "turn_shared_secret", "")
-    monkeypatch.setattr(settings, "turn_urls", "")
-    monkeypatch.setattr(settings, "cloudflare_turn_key_id", "")
     c, _ = register("caller")
     assert all("username" not in s for s in c.get("/api/v1/calls/ice-servers").json()["ice_servers"])
 

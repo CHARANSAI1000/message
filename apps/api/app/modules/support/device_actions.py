@@ -29,7 +29,8 @@ from app.modules.accounts.services.session_service import CurrentUser
 
 
 def _owner_stand_in(case: SupportCase) -> CurrentUser:
-    assert case.user_id is not None
+    if case.user_id is None:
+        raise ValueError("support case is not linked to an account")
     return CurrentUser(id=case.user_id, username="support", session_id=uuid.uuid4())
 
 

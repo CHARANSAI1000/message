@@ -8,6 +8,7 @@ export class Realtime {
   private retry = 0;
   private timer: number | undefined;
   private pinger: number | undefined;
+  private stableTimer: number | undefined;
   private closed = false;
   connected = false;
 
@@ -21,10 +22,11 @@ export class Realtime {
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onopen = () => {
-      this.retry = 0;
       this.setConnected(true);
       this.handlers.get('open')?.forEach((h) => h({ type: 'open' }));  // re-subscribe after reconnects
       this.pinger = window.setInterval(() => this.send({ type: 'ping' }), 25000);
+      window.clearTimeout(this.stableTimer);
+      this.stableTimer = window.setTimeout(() => { this.retry = 0; }, 10000);
     };
     ws.onmessage = (e) => {
       try {
@@ -32,13 +34,16 @@ export class Realtime {
         this.handlers.get(String(event.type))?.forEach((h) => h(event));
       } catch { /* ignore malformed frames */ }
     };
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       window.clearInterval(this.pinger);
+      window.clearTimeout(this.stableTimer);
       this.setConnected(false);
       if (this.closed) return;
+      console.warn(`[realtime] WebSocket closed (code ${event.code}${event.reason ? `: ${event.reason}` : ''}); retry ${this.retry + 1}`);
       const delay = Math.min(30000, 1000 * 2 ** this.retry++) * (0.75 + Math.random() / 2);
       this.timer = window.setTimeout(() => this.connect(), delay);
     };
+    ws.onerror = () => console.warn('[realtime] WebSocket transport error; check the browser Network panel for the handshake response');
   }
 
   private setConnected(v: boolean) {
@@ -62,6 +67,7 @@ export class Realtime {
     this.closed = true;
     window.clearTimeout(this.timer);
     window.clearInterval(this.pinger);
+    window.clearTimeout(this.stableTimer);
     this.ws?.close();
   }
 }

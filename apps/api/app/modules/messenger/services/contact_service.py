@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import InvalidInput, NotFound
 from app.modules.messenger.models.block import Block
 from app.modules.messenger.models.contact import Contact
-from app.modules.accounts.models.user import User
+from app.modules.accounts.models.user import User, contact_match_hash
 from app.modules.accounts.services import user_service
 from app.modules.accounts.services.user_service import Profile
 
@@ -64,7 +64,7 @@ def discover(db: Session, user_id: uuid.UUID, hashes: list[str]) -> list[Profile
     """Match hashed phone-contact emails against discoverable, verified accounts (hashes are not stored)."""
     if not hashes:
         return []
-    digests = [bytes.fromhex(h) for h in hashes]
+    digests = [contact_match_hash(bytes.fromhex(h)) for h in hashes]
     rows = db.execute(
         user_service.profiles_query().where(
             User.email_hash.in_(digests), User.discoverable.is_(True), User.email_verified_at.is_not(None),

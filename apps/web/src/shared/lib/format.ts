@@ -35,12 +35,13 @@ export function errorText(e: unknown, fallback = 'Something went wrong'): string
 
 /** 0–4 rough strength score for the sign-up meter (the server enforces the real policy). */
 export function passwordScore(pw: string): number {
-  if (pw.length < 12) return pw.length ? 1 : 0;
-  let score = 2;
-  if (pw.length >= 16) score++;
-  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
-  if (classes >= 3) score++;
-  return Math.min(score, 4);
+  if (!pw) return 0;
+  const length = Array.from(pw).length;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9\s]/].filter((r) => r.test(pw)).length;
+  if (length < 8 || classes < 4) return 1;
+  if (length < 12) return 2;
+  if (length < 16) return 3;
+  return 4;
 }
 
 export function lastSeenLabel(iso: string): string {

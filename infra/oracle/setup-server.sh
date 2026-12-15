@@ -54,6 +54,8 @@ fill POSTGRES_PASSWORD "$(gen 32)"
 fill REDIS_PASSWORD "$(gen 32)"
 fill TURN_SHARED_SECRET "$(gen 48)"
 fill LOCATION_ENCRYPTION_KEY "$(python3 -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')"
+fill DATA_ENCRYPTION_KEYS "1:$(python3 -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')"
+fill DATA_INDEX_KEY "$(python3 -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')"
 fill TURN_PRIVATE_IP "$(hostname -I | awk '{print $1}')"
 
 echo "==> 5/6 Daily database backup (03:30, keeps 14 days, in infra/oracle/backups)"

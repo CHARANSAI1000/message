@@ -83,11 +83,6 @@ class Settings(BaseSettings):
     turn_servers: str = ""
     turn_shared_secret: str = ""
     turn_credential_ttl_seconds: int = 6 * 3600
-    turn_urls: str = ""
-    turn_username: str = ""
-    turn_credential: str = ""
-    cloudflare_turn_key_id: str = ""
-    cloudflare_turn_api_token: str = ""
 
     # Web Push (ring/notify when the app is closed). Generate with `make vapid`.
     vapid_public_key: str = ""
@@ -101,7 +96,19 @@ class Settings(BaseSettings):
     # ADMIN_PASSWORD only for that first creation; it is stored hashed). Any other admin is demoted.
     admin_email: str = ""
     admin_password: str = ""
-    admin_session_hours: int = 12  # admin console needs a fresh authenticator code this often
+    admin_session_hours: int = 12  # admin console needs a fresh unlock this often
+    admin_idle_minutes: int = 15   # console locks after this long without admin activity
+    admin_stepup_minutes: int = 5  # sensitive actions need a confirmation this recent
+    # Optional: only these networks may use the admin console (comma-separated CIDRs, e.g. "49.36.0.0/16").
+    # Kept in .env on purpose: a mistake in the portal could otherwise lock the admin out.
+    admin_allowed_networks: str = ""
+    # true = the admin MUST use two-step sign-in (it can't be turned off in the portal). Recommended in production.
+    admin_require_two_step: bool = False
+
+    # ---- Encryption at rest for personal data (see app/core/crypto.py). `make data-keys` prints both.
+    # Required in production; development uses fixed insecure keys and logs a warning.
+    data_encryption_keys: str = ""   # "1:<base64 32 bytes>" (add "2:…" to rotate; newest version encrypts)
+    data_index_key: str = ""         # base64 32 bytes, for blind-index lookups (e.g. find account by email)
 
     # ---- Find My Device
     # AES-256-GCM key (base64 of 32 random bytes) that encrypts stored device locations at rest.
@@ -166,10 +173,10 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires DATABASE_URL")
             if not self.public_origin.startswith("https://"):
                 raise ValueError("Production requires an https:// PUBLIC_ORIGIN")
-            if not self.email_delivery_enabled:
-                raise ValueError("Production requires email settings (SMTP_* or EMAIL_PROVIDER=brevo + BREVO_API_KEY)")
             if self.dev_print_email_codes:
                 raise ValueError("DEV_PRINT_EMAIL_CODES must be off in production")
+            if not self.data_encryption_keys or not self.data_index_key:
+                raise ValueError("Production requires DATA_ENCRYPTION_KEYS and DATA_INDEX_KEY (run `make data-keys`)")
             if not self.location_encryption_key:
                 raise ValueError("Production requires LOCATION_ENCRYPTION_KEY (run `make location-key`)")
         if self.turn_servers.strip() and len(self.turn_shared_secret) < 32:
