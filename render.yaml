@@ -1,39 +1,53 @@
-# Render Blueprint: New > Blueprint > pick this repo. See docs/deployment.md.
+# Render Blueprint — FREE testing deployment (no card): Render web service + Neon PostgreSQL + Brevo email.
+# Render dashboard → New → Blueprint → pick this repo (branch `platform`). See docs/deploy-render.md.
+#
+# Free-plan limits: the service sleeps after ~15 min without visitors (first visit then takes ~30-50 s);
+# no call relay (calls work on most Wi-Fi, may fail on mobile data). For production use a real server
+# (infra/oracle works on any Ubuntu server).
 services:
   - type: web
-    name: secure-messenger
+    name: foryou-platform
     runtime: docker
     plan: free
+    region: singapore           # closest Render region to India
     dockerfilePath: ./infra/docker/Dockerfile
+    dockerContext: .
     healthCheckPath: /healthz
     autoDeploy: true
     envVars:
       - key: ENVIRONMENT
         value: production
       - key: DATABASE_URL
-        sync: false # paste your Neon connection string (with ?sslmode=require)
+        sync: false # Neon connection string (pooled), ends with ?sslmode=require
       - key: PUBLIC_ORIGIN
-        sync: false # e.g. https://secure-messenger-xxxx.onrender.com
+        sync: false # https://foryou-platform.onrender.com (or the exact URL Render shows)
       - key: CLIENT_IP_HEADER
-        value: true-client-ip
-      - key: GOOGLE_CLIENT_ID
-        sync: false # OAuth Web client ID (redirect URI: https://<app>.onrender.com/auth/google/callback)
+        value: true-client-ip   # Render passes the real visitor IP here (used for rate limits)
+      - key: WEB_CONCURRENCY
+        value: "1"              # 512 MB free instance, no Redis: one worker
+      - key: DB_POOL_MAX
+        value: "5"
+      - key: LOCATION_ENCRYPTION_KEY
+        sync: false # from .local/render-values.txt (made by `make render-values`)
+      - key: ADMIN_EMAIL
+        sync: false # your email: that account becomes the platform admin
+      - key: ADMIN_PASSWORD
+        sync: false # only used if that account doesn't exist yet on this new database
       # Render's free tier blocks outbound SMTP, so email goes through Brevo's HTTPS API.
       - key: EMAIL_PROVIDER
         value: brevo
       - key: BREVO_API_KEY
-        sync: false # from brevo.com → SMTP & API → API keys; set in the dashboard, never commit it
+        sync: false # brevo.com → SMTP & API → API keys
       - key: SMTP_FROM_EMAIL
         sync: false # a sender address verified in Brevo (e.g. your Gmail address)
+      - key: SMTP_FROM_NAME
+        value: ForYou
+      # Optional
       - key: VAPID_PUBLIC_KEY
-        sync: false # run `make vapid` locally and paste both lines
+        sync: false # from .local/render-values.txt (notifications while the app is closed)
       - key: VAPID_PRIVATE_KEY
         sync: false
       - key: VAPID_SUBJECT
         sync: false # mailto:you@example.com
-      - key: CLOUDFLARE_TURN_KEY_ID
-        sync: false # optional: TURN relay so calls work on strict networks
-      - key: CLOUDFLARE_TURN_API_TOKEN
-        sync: false
-      - key: FCM_SERVICE_ACCOUNT_JSON
-        sync: false # Firebase service-account JSON (paste the whole file) for Android/iPhone app ringing
+      - key: GOOGLE_CLIENT_ID
+        sync: false # optional: add https://<your app>.onrender.com to Authorized JavaScript origins

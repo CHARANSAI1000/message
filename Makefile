@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 APP_PORT ?= 8080
 
-.PHONY: help env install db db-stop db-status db-docker app backend frontend test test-redis docker docker-logs stop clean mobile-sync android apk ios vapid location-key turn-secret
+.PHONY: help env install db db-stop db-status db-docker app backend frontend test test-redis docker docker-logs stop clean mobile-sync android apk ios vapid location-key turn-secret render-values
 
 help: ## Show commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -90,6 +90,13 @@ turn-secret: ## Print a new TURN_SHARED_SECRET (our own call relay; same value f
 
 location-key: ## Print a new LOCATION_ENCRYPTION_KEY (Find My Device encryption at rest)
 	@python3 -c "import base64,os;print('LOCATION_ENCRYPTION_KEY=' + base64.b64encode(os.urandom(32)).decode())"
+
+render-values: ## Generate secrets for the free Render deployment into .local/render-values.txt (private)
+	@mkdir -p .local && umask 077 && { \
+	  echo "# Paste these into Render when it asks (never commit this file)"; \
+	  python3 -c "import base64,os;print('LOCATION_ENCRYPTION_KEY=' + base64.b64encode(os.urandom(32)).decode())"; \
+	  cd apps/api && .venv/bin/python scripts/gen_vapid.py; \
+	} > .local/render-values.txt && echo "Wrote .local/render-values.txt"
 
 vapid: ## Print a new Web Push (VAPID) key pair for .env / Render
 	cd apps/api && .venv/bin/python scripts/gen_vapid.py
