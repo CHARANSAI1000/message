@@ -100,8 +100,11 @@ docker compose exec -T db pg_restore -U foryou -d foryou --clean --if-exists < b
 - **Keep the server busy enough:** Oracle may reclaim *idle* Always Free instances (very low CPU/network
   for 7 days). Real use prevents it; upgrading the account to *Pay As You Go* (still free within the
   Always Free limits) removes this risk.
-- **Back up `.env`** somewhere safe (password manager). Losing `LOCATION_ENCRYPTION_KEY` makes stored
-  device locations unreadable; losing the database password locks you out of the data.
+- **Back up `.env`** somewhere safe (password manager). Losing `LOCATION_ENCRYPTION_KEY`,
+  `DATA_ENCRYPTION_KEYS` or `DATA_INDEX_KEY` makes encrypted data (emails, device names, saved places,
+  locations…) **permanently unreadable**; losing the database password locks you out of the data.
+- Rotating a data key: add `2:<new key>` to `DATA_ENCRYPTION_KEYS`, redeploy, run
+  `docker compose exec app python -m app.core.rekey`, then remove the old key.
 - Copy backups off the server now and then (`scp`), in case the server is lost.
 - Calls on mobile data now work: the relay runs on this server with a public IP.
 - TURN over TLS (port 5349) is off for now; plain TURN on 3478 covers mobile networks. It can be added later.

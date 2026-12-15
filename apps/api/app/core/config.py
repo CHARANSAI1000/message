@@ -103,6 +103,11 @@ class Settings(BaseSettings):
     admin_password: str = ""
     admin_session_hours: int = 12  # admin console needs a fresh authenticator code this often
 
+    # ---- Encryption at rest for personal data (see app/core/crypto.py). `make data-keys` prints both.
+    # Required in production; development uses fixed insecure keys and logs a warning.
+    data_encryption_keys: str = ""   # "1:<base64 32 bytes>" (add "2:…" to rotate; newest version encrypts)
+    data_index_key: str = ""         # base64 32 bytes, for blind-index lookups (e.g. find account by email)
+
     # ---- Find My Device
     # AES-256-GCM key (base64 of 32 random bytes) that encrypts stored device locations at rest.
     # Generate with `make location-key`. Required in production; development derives a fixed dev key.
@@ -170,6 +175,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires email settings (SMTP_* or EMAIL_PROVIDER=brevo + BREVO_API_KEY)")
             if self.dev_print_email_codes:
                 raise ValueError("DEV_PRINT_EMAIL_CODES must be off in production")
+            if not self.data_encryption_keys or not self.data_index_key:
+                raise ValueError("Production requires DATA_ENCRYPTION_KEYS and DATA_INDEX_KEY (run `make data-keys`)")
             if not self.location_encryption_key:
                 raise ValueError("Production requires LOCATION_ENCRYPTION_KEY (run `make location-key`)")
         if self.turn_servers.strip() and len(self.turn_shared_secret) < 32:

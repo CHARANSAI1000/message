@@ -11,6 +11,7 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, ForeignKey, Index, LargeBinary, Text, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.encrypted_types import EncryptedText
 from app.core.orm import Base
 
 STATUSES = ("open", "verifying", "verified", "closed", "cancelled", "expired")
@@ -33,11 +34,12 @@ class SupportCase(Base):
     device_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
 
     # As typed by the person (compared by the admin with the real account details).
-    identifier: Mapped[str] = mapped_column(Text)
-    device_name: Mapped[str] = mapped_column(Text)
-    last_used: Mapped[str] = mapped_column(Text, default="", server_default="")
-    fir_number: Mapped[str] = mapped_column(Text)
-    contact_email: Mapped[str] = mapped_column(Text)
+    # What the visitor typed — personal, encrypted at rest.
+    identifier: Mapped[str] = mapped_column(EncryptedText("support_cases.identifier"))
+    device_name: Mapped[str] = mapped_column(EncryptedText("support_cases.device_name"))
+    last_used: Mapped[str] = mapped_column(EncryptedText("support_cases.last_used"), default="")
+    fir_number: Mapped[str] = mapped_column(EncryptedText("support_cases.fir_number"))
+    contact_email: Mapped[str] = mapped_column(EncryptedText("support_cases.contact_email"))
 
     status: Mapped[str] = mapped_column(Text, default="open", server_default="open")
 

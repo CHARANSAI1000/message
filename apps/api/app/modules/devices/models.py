@@ -8,6 +8,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.encrypted_types import EncryptedText
 from app.core.orm import Base
 
 PLATFORMS = ("android", "ios", "web")
@@ -27,7 +28,6 @@ class Device(Base):
     __table_args__ = (
         CheckConstraint(_in("platform", PLATFORMS), name="platform_valid"),
         CheckConstraint("battery_pct IS NULL OR battery_pct BETWEEN 0 AND 100", name="battery_range"),
-        CheckConstraint("char_length(name) BETWEEN 1 AND 60", name="name_length"),
         # A reinstall/sign-in again on the same app install reuses its device row (history kept).
         UniqueConstraint("user_id", "install_id", name="uq_devices_user_install"),
     )
@@ -38,18 +38,19 @@ class Device(Base):
     session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sessions.id", ondelete="SET NULL"), unique=True)
     # Random id the app generates once per install (SHA-256 stored), stable across sign-ins.
     install_id: Mapped[bytes] = mapped_column(LargeBinary)
-    name: Mapped[str] = mapped_column(Text)
+    # Personal details are encrypted at rest (names often contain the owner's name).
+    name: Mapped[str] = mapped_column(EncryptedText("devices.name"))
     platform: Mapped[str] = mapped_column(Text)
-    model: Mapped[str] = mapped_column(Text, default="", server_default="")
-    app_version: Mapped[str] = mapped_column(Text, default="", server_default="")
+    model: Mapped[str] = mapped_column(EncryptedText("devices.model"), default="")
+    app_version: Mapped[str] = mapped_column(EncryptedText("devices.app_version"), default="")
     # Firebase token of this installed app, for waking it to locate/ring when it is closed.
     fcm_token: Mapped[str | None] = mapped_column(Text)
     # The owner's consent on this device: when off, it never reports a location and can't be located.
     find_enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
 
     lost_mode: Mapped[bool] = mapped_column(default=False, server_default=false())
-    lost_message: Mapped[str] = mapped_column(Text, default="", server_default="")
-    lost_contact: Mapped[str] = mapped_column(Text, default="", server_default="")
+    lost_message: Mapped[str] = mapped_column(EncryptedText("devices.lost_message"), default="")
+    lost_contact: Mapped[str] = mapped_column(EncryptedText("devices.lost_contact"), default="")
     lost_since: Mapped[datetime | None]
 
     battery_pct: Mapped[int | None] = mapped_column(SmallInteger)

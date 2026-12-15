@@ -29,6 +29,10 @@ services:
         value: "5"
       - key: LOCATION_ENCRYPTION_KEY
         sync: false # from .local/render-values.txt (made by `make render-values`)
+      - key: DATA_ENCRYPTION_KEYS
+        sync: false # from .local/render-values.txt — encrypts personal data at rest
+      - key: DATA_INDEX_KEY
+        sync: false # from .local/render-values.txt — lookups on encrypted data (e.g. email)
       - key: ADMIN_EMAIL
         sync: false # your email: that account becomes the platform admin
       - key: ADMIN_PASSWORD

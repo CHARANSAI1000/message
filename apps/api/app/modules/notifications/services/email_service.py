@@ -11,6 +11,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from app.core.config import settings
+from app.core.outbound import https_open
 
 log = logging.getLogger(__name__)
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="smtp")
@@ -32,7 +33,7 @@ def deliver_brevo(to: str, subject: str, text: str, html: str) -> None:
         BREVO_URL, data=json.dumps(payload).encode(), method="POST",
         headers={"api-key": settings.brevo_api_key, "accept": "application/json", "content-type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=20) as response:  # raises HTTPError on 4xx/5xx
+    with https_open(request, timeout=20) as response:  # raises HTTPError on 4xx/5xx
         if response.status >= 300:
             raise RuntimeError(f"Brevo returned HTTP {response.status}")
 

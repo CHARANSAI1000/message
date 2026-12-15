@@ -10,6 +10,10 @@ from app.core.config import settings
 from app.modules.accounts.services import google_service
 from app.modules.accounts.services.google_service import GoogleIdentity
 from app.maintenance import cleanup_expired
+from sqlalchemy import select
+
+from app.core.database import SessionLocal
+from app.modules.accounts.models.user import User
 from tests.conftest import OUTBOX, PASSWORD, last_code, make_client, register, sql
 
 
@@ -171,7 +175,9 @@ def test_google_new_user_must_choose_username(google):
 
 def test_google_links_existing_verified_email_account(google):
     _, me = register("gina", with_key=False)
-    sql("UPDATE users SET email = 'gina@gmail.com'")
+    with SessionLocal() as db:  # emails are encrypted at rest: change it through the model
+        db.scalar(select(User).where(User.username == "gina")).email = "gina@gmail.com"
+        db.commit()
     r = sign_in(make_client())
     assert r.status_code == 200 and r.json()["id"] == me["id"] and r.json()["google_linked"]
 

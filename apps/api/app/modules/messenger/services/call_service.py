@@ -18,6 +18,7 @@ import urllib.request
 import uuid
 
 from app.core.config import settings
+from app.core.outbound import https_open
 
 log = logging.getLogger(__name__)
 STUN = [{"urls": ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"]}]
@@ -54,7 +55,7 @@ def ice_servers(user_id: uuid.UUID | None = None) -> list[dict]:
                 data=json.dumps({"ttl": 86400}).encode(), method="POST",
                 headers={"Authorization": f"Bearer {settings.cloudflare_turn_api_token}", "Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            with https_open(req, timeout=8) as resp:
                 body = json.loads(resp.read())
             got = body.get("iceServers")
             servers += got if isinstance(got, list) else [got] if got else []

@@ -35,11 +35,11 @@ def _start(db: Session, user: User, user_agent: str) -> tuple[User, str]:
 
 def _drop_unverified(db: Session, email: str) -> None:
     """An unverified account never proved it owns the address, so a real owner can reclaim it."""
-    db.execute(delete(User).where(User.email == email, User.email_verified_at.is_(None)))
+    db.execute(delete(User).where(User.email_is(email), User.email_verified_at.is_(None)))
 
 
 def _by_email(db: Session, email: str) -> User | None:
-    return db.scalar(select(User).where(User.email == email))
+    return db.scalar(select(User).where(User.email_is(email)))
 
 
 # ---------------------------------------------------------------- email + password
@@ -76,11 +76,12 @@ def verify_email(db: Session, email: str, code: str, user_agent: str) -> tuple[U
 
 
 def login(db: Session, identifier: str, password: str, user_agent: str) -> tuple[User, str]:
-    column = User.email if "@" in identifier else User.username
-    user = db.scalar(select(User).where(column == identifier))
+    condition = User.email_is(identifier) if "@" in identifier else User.username == identifier
+    user = db.scalar(select(User).where(condition))
     if not verify_password(user.password_hash if user else None, password):
         raise Unauthorized("Incorrect email/username or password")
-    assert user is not None and user.password_hash is not None
+    if user is None or user.password_hash is None:  # verify_password already refused these; be explicit
+        raise Unauthorized("Incorrect email/username or password")
     if not user.email_verified:
         otp_service.issue(db, user.email, "verify_email")  # type: ignore[arg-type]
         raise Forbidden("Please verify your email. We've sent you a new code.",
@@ -145,7 +146,7 @@ def suggest_username(db: Session, email: str) -> str:
 def google_sign_in(db: Session, identity: GoogleIdentity, username: str | None, user_agent: str) -> tuple[User, str]:
     user = db.scalar(select(User).where(User.google_sub == identity.sub))
     if user is None:
-        user = db.scalar(select(User).where(User.email == identity.email, User.email_verified_at.is_not(None)))
+        user = db.scalar(select(User).where(User.email_is(identity.email), User.email_verified_at.is_not(None)))
         if user is not None:
             user.google_sub = identity.sub  # same verified email: link Google to the existing account
     if user is not None:

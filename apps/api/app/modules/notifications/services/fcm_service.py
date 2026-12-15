@@ -19,6 +19,7 @@ import jwt
 from sqlalchemy import delete, select
 
 from app.core.config import settings
+from app.core.outbound import https_open
 from app.core.database import SessionLocal
 from app.modules.notifications.models.device_token import DeviceToken
 
@@ -50,7 +51,8 @@ def _access_token() -> str:
         if _token and _token[1] - 60 > time.time():
             return _token[0]
         acct = _service_account()
-        assert acct is not None
+        if acct is None:
+            raise RuntimeError("FCM is not configured")
         now = int(time.time())
         assertion = jwt.encode(
             {"iss": acct["client_email"], "scope": SCOPE, "aud": acct["token_uri"], "iat": now, "exp": now + 3600},
@@ -59,7 +61,7 @@ def _access_token() -> str:
         body = urllib.parse.urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion})
         req = urllib.request.Request(acct["token_uri"], data=body.encode(), method="POST",
                                      headers={"Content-Type": "application/x-www-form-urlencoded"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with https_open(req, timeout=10) as resp:
             data = json.loads(resp.read())
         _token = (data["access_token"], now + int(data.get("expires_in", 3600)))
         return _token[0]
@@ -110,7 +112,7 @@ def send(user_id: uuid.UUID, payload: dict) -> None:
                 headers={"Authorization": f"Bearer {_access_token()}", "Content-Type": "application/json"},
             )
             try:
-                urllib.request.urlopen(req, timeout=10).close()
+                https_open(req, timeout=10).close()
             except urllib.error.HTTPError as exc:
                 detail = exc.read().decode(errors="ignore")
                 if exc.code == 404 or "UNREGISTERED" in detail or "INVALID_ARGUMENT" in detail and "token" in detail:
@@ -145,7 +147,7 @@ def send_data(token: str, data: dict[str, str], *, ttl_seconds: int = 600) -> bo
         headers={"Authorization": f"Bearer {_access_token()}", "Content-Type": "application/json"},
     )
     try:
-        urllib.request.urlopen(req, timeout=10).close()
+        https_open(req, timeout=10).close()
         return True
     except urllib.error.HTTPError as exc:
         log.warning("FCM data send failed (HTTP %s)", exc.code)

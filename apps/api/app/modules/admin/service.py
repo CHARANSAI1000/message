@@ -39,7 +39,7 @@ def ensure_admin(db: Session) -> None:
     # Every worker/instance runs this at start-up; the lock (held until commit) makes them take turns,
     # so two workers can't both try to create the admin account.
     db.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": ADMIN_BOOTSTRAP_LOCK})
-    user = db.scalar(select(User).where(User.email == email))
+    user = db.scalar(select(User).where(User.email_is(email)))
     if user is None:
         if not settings.admin_password:
             log.warning("ADMIN_EMAIL has no account yet and ADMIN_PASSWORD is empty: admin not created")
@@ -49,12 +49,12 @@ def ensure_admin(db: Session) -> None:
         db.add(user)
         db.flush()
         audit.record(db, actor_id=None, actor_label="system", action="admin.created", target_type="user",
-                     target_id=str(user.id), details={"email": email})
+                     target_id=str(user.id))
     elif user.role != "admin":
         user.role = "admin"
         user.email_verified_at = user.email_verified_at or _now()
         audit.record(db, actor_id=None, actor_label="system", action="admin.granted", target_type="user",
-                     target_id=str(user.id), details={"email": email})
+                     target_id=str(user.id))
     others = db.scalars(select(User).where(User.role == "admin", User.id != user.id)).all()
     for other in others:  # one platform, one admin: ADMIN_EMAIL is the source of truth
         other.role = "user"
@@ -145,7 +145,8 @@ def list_users(db: Session, query: str, page: int, size: int = 25) -> dict:
     q = query.strip().lower()
     if q:
         like = f"%{q.replace('%', '').replace('_', '')}%"
-        stmt = stmt.where(or_(User.username.ilike(like), User.email.ilike(like)))
+        # Emails are encrypted at rest: they can be found by the exact address only.
+        stmt = stmt.where(or_(User.username.ilike(like), User.email_is(q)) if "@" in q else User.username.ilike(like))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     users = list(db.scalars(stmt.order_by(User.created_at.desc()).offset(page * size).limit(size)))
     ids = [u.id for u in users]

@@ -42,6 +42,7 @@ cat .local/render-values.txt
 | `DATABASE_URL` | the Neon pooled connection string |
 | `PUBLIC_ORIGIN` | `https://foryou-platform.onrender.com` (if Render shows a different URL after creating, update this) |
 | `LOCATION_ENCRYPTION_KEY` | from `.local/render-values.txt` |
+| `DATA_ENCRYPTION_KEYS`, `DATA_INDEX_KEY` | from `.local/render-values.txt` (encrypt personal data at rest) |
 | `ADMIN_EMAIL` | your email (that account becomes admin) |
 | `ADMIN_PASSWORD` | a long password (creates the admin account on this new database) |
 | `BREVO_API_KEY` | the Brevo key |

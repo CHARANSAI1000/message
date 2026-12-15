@@ -14,11 +14,12 @@ class EmailCode(Base):
     __tablename__ = "email_codes"
     __table_args__ = (
         CheckConstraint(f"purpose IN ({', '.join(repr(p) for p in PURPOSES)})", name="purpose_valid"),
-        Index("ix_email_codes_email_purpose", "email", "purpose"),
+        Index("ix_email_codes_email_index_purpose", "email_index", "purpose"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    email: Mapped[str] = mapped_column(Text)
+    # Blind index of the address (the code is emailed at once; the address itself isn't stored).
+    email_index: Mapped[bytes] = mapped_column(LargeBinary)
     purpose: Mapped[str] = mapped_column(Text)
     salt: Mapped[bytes] = mapped_column(LargeBinary)
     code_hash: Mapped[bytes] = mapped_column(LargeBinary)

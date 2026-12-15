@@ -8,6 +8,9 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.modules.admin import totp
 from app.modules.admin.service import ensure_admin
+from sqlalchemy import select
+
+from app.modules.accounts.models.user import User
 from tests.conftest import PASSWORD, make_client, register, sql
 
 
@@ -91,7 +94,7 @@ def test_new_session_must_verify_again(monkeypatch):
 
 def test_totp_rfc6238_vector():
     # RFC 6238 test secret "12345678901234567890" (base32), T=59 -> 287082 (6 digits, SHA-1)
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # RFC 6238 public test vector, not a credential  gitleaks:allow
     assert totp.verify(secret, "287082", at=59) is not None
     assert totp.verify(secret, "287081", at=59) is None
 
@@ -185,4 +188,6 @@ def test_admin_bootstrap_is_safe_with_many_workers(monkeypatch):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(boot, range(4)))  # raises if any worker failed
-    assert sql("SELECT count(*), min(role) FROM users WHERE email = 'owner@example.com'")[0] == (1, "admin")
+    with SessionLocal() as db:
+        owners = list(db.scalars(select(User).where(User.email_is("owner@example.com"))))
+    assert [u.role for u in owners] == ["admin"]

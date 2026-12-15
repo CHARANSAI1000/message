@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.exceptions import InvalidInput
 from app.modules.accounts.models.email_code import EmailCode
+from app.modules.accounts.models.user import email_index
 from app.modules.notifications.services import email_service
 
 log = logging.getLogger(__name__)
@@ -35,9 +36,9 @@ def issue(db: Session, email: str, purpose: str) -> None:
     """Create a fresh code (replacing older ones for the same purpose) and email it."""
     code = f"{secrets.randbelow(1_000_000):06d}"
     salt = secrets.token_bytes(16)
-    db.execute(delete(EmailCode).where(EmailCode.email == email, EmailCode.purpose == purpose))
+    db.execute(delete(EmailCode).where(EmailCode.email_index == email_index(email), EmailCode.purpose == purpose))
     db.add(EmailCode(
-        email=email, purpose=purpose, salt=salt, code_hash=_hash(salt, code),
+        email_index=email_index(email), purpose=purpose, salt=salt, code_hash=_hash(salt, code),
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.otp_ttl_minutes),
     ))
     db.commit()
@@ -65,7 +66,7 @@ def verify(db: Session, email: str, purpose: str, code: str) -> None:
     invalid = InvalidInput("That code is incorrect or has expired. Request a new one.", code="invalid_code")
     row = db.scalar(
         select(EmailCode)
-        .where(EmailCode.email == email, EmailCode.purpose == purpose,
+        .where(EmailCode.email_index == email_index(email), EmailCode.purpose == purpose,
                EmailCode.expires_at > datetime.now(timezone.utc))
         .order_by(EmailCode.id.desc())
         .limit(1)

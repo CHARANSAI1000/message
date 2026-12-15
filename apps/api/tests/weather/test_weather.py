@@ -18,6 +18,11 @@ from app.modules.weather import http as weather_http
 from app.modules.weather.models import MAX_LOCATIONS_PER_USER
 from app.modules.weather.services import forecast as fc
 from app.modules.weather.services import geocoding
+from sqlalchemy import select
+
+from app.core.database import SessionLocal
+from app.modules.accounts.models.user import User
+from app.modules.weather.models import WeatherLocation
 from tests.conftest import make_client, register, sql
 
 W = "/api/v1/weather"
@@ -131,7 +136,9 @@ def test_locations_are_private(alice):
     assert bob.put(f"{W}/locations/{loc['id']}", json=body).status_code == 404
     assert bob.post(f"{W}/locations/{loc['id']}/default").status_code == 404
     assert bob.delete(f"{W}/locations/{loc['id']}").status_code == 404
-    assert sql(f"SELECT name, is_default FROM weather_locations WHERE id = {loc['id']}")[0] == ("Home", False)
+    with SessionLocal() as db:  # names are encrypted at rest
+        row = db.get(WeatherLocation, loc["id"])
+        assert (row.name, row.is_default) == ("Home", False)
 
 
 def test_location_validation(alice):
@@ -141,9 +148,11 @@ def test_location_validation(alice):
 
 
 def test_location_cap(alice):
-    sql(f"""INSERT INTO weather_locations (user_id, name, latitude, longitude)
-            SELECT u.id, 'P' || g, 0, 0 FROM users u, generate_series(1, {MAX_LOCATIONS_PER_USER - 1}) g
-            WHERE u.username = 'alice'""")
+    with SessionLocal() as db:  # encrypted columns: insert through the model
+        uid = db.scalar(select(User.id).where(User.username == "alice"))
+        db.add_all(WeatherLocation(user_id=uid, name=f"P{i}", latitude=0, longitude=0)
+                   for i in range(1, MAX_LOCATIONS_PER_USER))
+        db.commit()
     assert alice.post(f"{W}/locations", json={"name": "Last", "latitude": 0, "longitude": 0}).status_code == 201
     r = alice.post(f"{W}/locations", json={"name": "Too many", "latitude": 0, "longitude": 0})
     assert r.status_code == 409 and r.json()["code"] == "location_limit"
