@@ -144,4 +144,3 @@ def test_production_requires_data_keys():
     with pytest.raises(ValueError, match="DATA_ENCRYPTION_KEYS"):
         Settings(**base, data_encryption_keys="", data_index_key="")
     Settings(**base, data_encryption_keys="1:" + crypto.new_key(), data_index_key=crypto.new_key())
-
